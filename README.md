@@ -1,29 +1,23 @@
-<div align="center">
+# Pocketbooth
 
-# 📸 Pocketbooth
+A free online photobooth for the browser. Take photos with your own camera or upload them, choose a frame, and download your photo strip. No installation required.
 
-**Aesthetic virtual photobooth experience in your browser.**
+![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-[![Status](https://img.shields.io/badge/status-work%20in%20progress-amber?style=for-the-badge)](https://github.com/luciaans/Pocketbooth)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+> **Note:** Pocketbooth is under active development and is not ready for use yet.
 
-</div>
+## Features
 
----
+- Capture photos from a laptop or phone camera, or upload your own
+- Classic photobooth frames, plus support for custom frames
+- Filters and instant download
+- Events with dedicated frames, and an admin panel to manage them
+- Photos are processed in the browser
 
-### 🚧 Under Construction
+## Status
 
-Pocketbooth is currently being built from the ground up. The first preview release will be available soon!
+Early development. The tech stack is still being finalized.
 
-### ✨ Key Features (Planned)
+## License
 
-- 📷 **In-Browser Capture** — Snap photos directly with your webcam.
-- 🎞️ **Custom Strips & Frames** — Classic 4-cut and modern aesthetic layouts.
-- 🎨 **Filters & Stickers** — Live camera filters and cute overlay assets.
-- ⚡ **Instant Download** — High-resolution export ready to share.
-
----
-
-<div align="center">
-  <sub>Stay tuned for updates.</sub>
-</div>
+To be determined.
