@@ -1,10 +1,10 @@
-# Pocketbooth
+# PoseStrip
 
 A free online photobooth for the browser. Take photos with your own camera or upload them, choose a frame, and download your photo strip. No installation required.
 
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-> **Note:** Pocketbooth is under active development and is not ready for use yet.
+> **Note:** PoseStrip is under active development and is not ready for use yet.
 
 ## Features
 
