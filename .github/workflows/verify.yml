@@ -1,0 +1,30 @@
+name: Verify
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check:export
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e

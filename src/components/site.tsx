@@ -1,0 +1,56 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import type { Frame } from "@/core/frames";
+
+export function Mark() {
+  return <Link prefetch={false} href="/" className="mark" aria-label="PoseStrip home">
+    <Image src="/brands/posestrip/icon-v1.png" alt="" width={26} height={26} />
+    <span>PoseStrip</span>
+  </Link>;
+}
+
+export function SiteHeader() {
+  return <header className="site-header nav"><div className="shell wrap header-inner"><a className="skip-link" href="#main">Skip to content</a>
+    <Mark />
+    <nav aria-label="Main navigation"><Link prefetch={false} href="/frames/">Frames</Link><Link prefetch={false} href="/booth/">Open booth</Link></nav>
+  </div></header>;
+}
+
+export function SiteFooter() {
+  return <footer className="site-footer closing"><div className="shell wrap footer-inner">
+    <Mark /><nav aria-label="Footer"><Link prefetch={false} href="/frames/">Frames</Link><Link prefetch={false} href="/privacy/">Privacy</Link><Link prefetch={false} href="/terms/">Terms</Link></nav>
+  </div></footer>;
+}
+
+export function SamplePhoto({ sample, sizes, eager = false }: { sample: number; sizes: string; eager?: boolean }) {
+  const source = `/samples/pose-${sample}`;
+  // The responsive WebP files are served directly by the static export.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`${source}-240.webp`} srcSet={`${source}-120.webp 120w, ${source}-240.webp 240w, ${source}.webp 520w`}
+    alt="" width={520} height={sample === 2 || sample === 3 ? 232 : 231} sizes={sizes} loading={eager ? "eager" : "lazy"} decoding="async" />;
+}
+
+export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: number }) {
+  const footerStart = Math.max(...frame.slots.map(({ y, h }) => y + h));
+  const ratio = frame.canvas.width / frame.canvas.height;
+  const sizes = {
+    "4-cut": "(max-width: 690px) 100px, 170px",
+    "3-cut": "(max-width: 690px) 100px, 170px",
+    "2×2": "(max-width: 690px) 180px, 260px",
+    Polaroid: "(max-width: 690px) 300px, 450px",
+  }[frame.layout];
+  const style = { "--frame-ratio": ratio, aspectRatio: ratio, backgroundColor: frame.paper, color: frame.ink } as CSSProperties;
+  return <div className="sample-frame" aria-hidden style={style}>
+    {frame.slots.map(({ x, y, w, h }, index) => {
+      const sample = (index + offset) % 6;
+      return <div className="sample-photo" key={index}
+        style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}>
+        <SamplePhoto sample={sample} sizes={sizes} />
+      </div>;
+    })}
+    <span className="paper-signature" style={{ top: `${(footerStart + (1 - footerStart) * .53) * 100}%` }}>
+      <span style={{ color: frame.accent }}>{frame.treatment === "stars" ? "✦" : "•"}</span> PoseStrip <span style={{ color: frame.accent }}>{frame.treatment === "stars" ? "✦" : "•"}</span>
+    </span>
+  </div>;
+}

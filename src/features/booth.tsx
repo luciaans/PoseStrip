@@ -1,0 +1,192 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera } from "lucide-react";
+import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
+import { frameById, frames, type Frame } from "@/core/frames";
+import { releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import { useBooth } from "./use-booth";
+import { useTelemetry } from "./use-telemetry";
+
+const subscribeToHostname = () => () => {};
+const browserHostname = () => window.location.hostname;
+const serverHostname = () => "";
+
+export function BoothRoute() {
+  const params = useSearchParams();
+  const slug = params.get("slug");
+  const hostname = useSyncExternalStore(subscribeToHostname, browserHostname, serverHostname);
+  if (slug !== null && !hostname) return <p role="status">Opening the event booth…</p>;
+  const campaign = slug && eventBoothEnabled(slug, hostname) ? campaignBySlug(slug) : undefined;
+  if (slug !== null && !campaign) return <div className="content-page prose">
+    <h1>Event booth unavailable</h1>
+    <p>This event booth may have ended. You can still make a strip in the public booth.</p>
+    <Link className="button primary" href="/booth/">Open public booth</Link>
+  </div>;
+  return <BoothSelection key={`${slug ?? "public"}:${params.get("frame") ?? ""}`} requested={params.get("frame")} campaign={campaign} />;
+}
+
+function BoothSelection({ requested, campaign }: { requested: string | null; campaign?: Campaign }) {
+  const available = campaign ? frames.filter((frame) => campaign.frameIds.includes(frame.id)) : frames;
+  const [frame, setFrame] = useState(() => available.find((item) => item.id === requested) ?? available[0]);
+  return <Booth key={frame.id} frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
+}
+
+function StripPreview({ frame, photos }: { frame: Frame; photos: (Photo | null)[] }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!target) return;
+    const draw = requestAnimationFrame(() => {
+      try {
+        renderStrip(target, frame, photos, 480 / Math.max(frame.canvas.width, frame.canvas.height));
+        setFailed(false);
+      } catch {
+        setFailed(true);
+      }
+    });
+    return () => { cancelAnimationFrame(draw); releaseCanvas(target); };
+  }, [frame, photos]);
+  return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
+    <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
+    {failed && <p role="status">Preview unavailable. You can still try exporting.</p>}
+  </div>;
+}
+
+function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const target = ref.current;
+    if (!target) return;
+    const ctx = target.getContext("2d");
+    if (!ctx) return;
+    const { width, height } = canvas;
+    if (!width || !height) return;
+    const side = Math.min(width, height);
+    ctx.drawImage(canvas, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 48, 48);
+  }, [canvas]);
+  return <canvas ref={ref} width={48} height={48} aria-hidden />;
+}
+
+function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
+  return <div className="editor">
+    <div className="editor-row">
+      <label>Crop <select value={edit.fit} onChange={(e) => update({ fit: e.target.value as Edit["fit"] })}><option value="cover">Fill slot</option><option value="contain">Fit photo</option></select></label>
+      <label>Filter <select value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}><option>Original</option><option>Mono</option><option>Sepia</option></select></label>
+    </div>
+    <label className="range-label">Zoom <input type="range" min="1" max="3" step=".05" value={edit.zoom} onChange={(e) => update({ zoom: Number(e.target.value) })} /></label>
+    <label className="range-label">Move horizontally <input type="range" min="-1" max="1" step=".05" value={edit.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label>
+    <label className="range-label">Move vertically <input type="range" min="-1" max="1" step=".05" value={edit.y} onChange={(e) => update({ y: Number(e.target.value) })} /></label>
+    <label className="check-label"><input type="checkbox" checked={edit.mirror} onChange={(e) => update({ mirror: e.target.checked })} /> Mirror photo</label>
+  </div>;
+}
+
+function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; available: Frame[]; selectFrame: (value: Frame) => void; campaign?: Campaign }) {
+  const telemetry = useTelemetry(campaign);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const booth = useBooth(frame, videoRef, telemetry.track);
+  const picker = useRef<HTMLInputElement>(null);
+  const completed = booth.session.photos.filter(Boolean).length;
+  const full = completed === frame.slots.length;
+  const selected = booth.session.photos[booth.session.active];
+  const phase = booth.activity.phase;
+  const cameraOpen = phase === "preview" || phase === "countdown";
+  const busy = phase === "permission" || phase === "uploading" || phase === "exporting" || phase === "countdown";
+  const [format, setFormat] = useState<ExportType>("image/png");
+  const [smaller, setSmaller] = useState(false);
+  const [downloadedUrl, setDownloadedUrl] = useState<string>();
+
+  function openCamera() { telemetry.start(); void booth.startCamera(); }
+
+  async function share() {
+    if (!booth.output) return;
+    telemetry.track("share_requested");
+    try { await navigator.share({ files: [booth.output.file] }); }
+    catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) booth.setMessage("Sharing is unavailable. Use Download photo strip to save it.");
+    }
+  }
+
+  return <div style={campaign ? { "--campaign-color": campaign.brand.primaryColor } as CSSProperties : undefined}>
+    <div className="booth-heading">
+      <div>
+        {campaign?.brand.logo && <Image src={campaign.brand.logo} alt="" width={64} height={64} />}
+        <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
+        <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
+      </div>
+      <button className="button secondary" type="button" onClick={() => { booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); }}><RotateCcw size={16} aria-hidden /> Start over</button>
+    </div>
+
+    {telemetry.enabled && <div className="consent-line"><label className="check-label">
+      <input type="checkbox" checked={telemetry.consent} onChange={(e) => telemetry.changeConsent(e.target.checked)} />
+      Share optional event statistics
+    </label><Link href="/privacy/">What is shared?</Link></div>}
+
+    <div className="booth-grid">
+      <section className="studio" aria-labelledby="capture-heading">
+        <div className="studio-title"><h2 id="capture-heading">Photos</h2><span>{completed} / {frame.slots.length}</span></div>
+        <div className="viewfinder">
+          <video ref={videoRef} className={`${cameraOpen ? "active" : ""} ${booth.facing === "user" ? "mirrored" : ""}`}
+            playsInline muted autoPlay aria-label="Live camera preview"
+            aria-hidden={!cameraOpen} onLoadedData={() => booth.setReady(true)} />
+          {!cameraOpen && <div className="viewfinder-empty"><Camera size={34} strokeWidth={1.35} aria-hidden />
+            <span>{phase === "permission" ? "Waiting for camera permission…" : phase === "uploading" ? "Opening your photos…" : "Camera preview"}</span></div>}
+          {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}>{booth.activity.seconds}</div>}
+        </div>
+        <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
+          className="slot-button" type="button" key={index} disabled={busy}
+          aria-label={`Photo ${index + 1}, ${photo ? "filled" : "empty"}`} aria-pressed={booth.session.active === index}
+          onClick={() => booth.select(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
+        <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
+          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { telemetry.start(); void booth.upload(files); } }} />
+        <div className="booth-actions">
+          {phase === "countdown" ? <button type="button" className="button primary" onClick={booth.cancelCountdown}>Cancel countdown</button> :
+            cameraOpen ? <button type="button" className="button primary" disabled={!booth.ready} onClick={booth.capture}><Camera size={18} aria-hidden /> {selected ? "Retake photo" : "Take photo"}</button> :
+            <button type="button" className="button primary" disabled={busy} onClick={openCamera}><Camera size={18} aria-hidden /> Open camera</button>}
+          <button className="button secondary" type="button" disabled={phase === "uploading" || phase === "exporting"} onClick={() => picker.current?.click()}>
+            <ImagePlus size={18} aria-hidden /> {full ? "Replace photo" : "Upload photos"}
+          </button>
+          {cameraOpen && <button className="button secondary icon-button" type="button" aria-label="Switch camera" title="Switch camera"
+            onClick={() => void booth.startCamera(booth.facing === "user" ? "environment" : "user")}><SwitchCamera size={19} aria-hidden /></button>}
+          {(cameraOpen || phase === "permission" || phase === "uploading") && <button className="button quiet" type="button" onClick={booth.stop}>
+            <CameraOff size={17} aria-hidden /> {phase === "uploading" ? "Cancel upload" : "Close camera"}
+          </button>}
+        </div>
+        <p className="status-message" role="status">{booth.message}</p>
+        {selected && !cameraOpen && !busy && <div className="edit-section">
+          <div className="studio-title"><h3>Edit photo {booth.session.active + 1}</h3><button type="button" className="button quiet" onClick={booth.remove}>Remove photo</button></div>
+          <PhotoEditor edit={selected.edit} update={booth.edit} />
+        </div>}
+      </section>
+
+      <section className="print-panel" aria-labelledby="print-heading">
+        <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
+        <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={completed > 0 || phase !== "idle"}
+          onChange={(e) => { const next = frameById(e.target.value); if (next) selectFrame(next); }}>
+          {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
+        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} /></div>
+        <div className="output-settings">
+          <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => setFormat(e.target.value as ExportType)}>
+            <option value="image/png">PNG</option><option value="image/jpeg">JPEG</option></select></label>
+          <label className="check-label"><input type="checkbox" checked={smaller} disabled={phase === "exporting"} onChange={(e) => setSmaller(e.target.checked)} /> Smaller file</label>
+        </div>
+        <button className="button primary print-action" type="button" disabled={!full || busy} onClick={() => void booth.compose(format, smaller)}>
+          {phase === "exporting" ? "Creating your strip…" : "Create photo strip"}
+        </button>
+        {booth.output && <>
+          <div className="save-actions">
+            <a className="button secondary" href={booth.output.url} download={booth.output.file.name}
+              onClick={() => { telemetry.track("download_requested"); setDownloadedUrl(booth.output?.url); }}><Download size={18} aria-hidden /> Download photo strip</a>
+            {booth.output.shareAvailable && <button className="button secondary" type="button" onClick={() => void share()}><Share2 size={17} aria-hidden /> Share</button>}
+          </div>
+          {downloadedUrl === booth.output.url && <p className="save-note" role="status">If your browser opens the image, use its menu to save it.</p>}
+          {campaign?.cta && <a className="text-link campaign-cta" href={campaign.cta.url} target="_blank" rel="noopener noreferrer" onClick={() => telemetry.track("cta_clicked")}>{campaign.cta.label}</a>}
+        </>}
+      </section>
+    </div>
+  </div>;
+}

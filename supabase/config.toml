@@ -1,0 +1,4 @@
+project_id = "posestrip-local"
+
+[functions.telemetry]
+verify_jwt = false

@@ -1,0 +1,35 @@
+# Dependencies and generated Next.js files
+node_modules/
+/.next/
+/.swc/
+/out/
+/next-env.d.ts
+*.tsbuildinfo
+
+# Local test and design reports
+/playwright-report/
+/test-results/
+/.taste-skill/
+/.unslop-anything/
+
+# Local documentation and tooling
+/docs/
+/AGENTS.md
+/.agents/
+/.codex/
+/.aws/
+
+# Environment files and private keys
+.env*
+!/.env.example
+/.npmrc
+.dev.vars*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local deployment tooling state
+/.wrangler/
+/supabase/.branches/
+/supabase/.temp/
