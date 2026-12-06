@@ -10,7 +10,11 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     baseURL: "http://127.0.0.1:4173",
-    launchOptions: { executablePath, args: ["--use-fake-device-for-media-stream"] },
+    launchOptions: {
+      executablePath,
+      // Headless Shell needs explicit capture approval even with camera permission granted.
+      args: ["--use-fake-device-for-media-stream", "--auto-accept-camera-and-microphone-capture"],
+    },
     trace: "retain-on-failure",
   },
   webServer: {
