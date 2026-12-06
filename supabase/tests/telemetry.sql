@@ -10,6 +10,12 @@ declare
   );
   report jsonb;
 begin
+  -- A duplicate race can return the only reserved hit in a minute bucket.
+  insert into booth_private.ingest_budget (bucket, hits)
+  values (date_trunc('minute', now()) - interval '1 minute', 1);
+  update booth_private.ingest_budget set hits = hits - 1
+  where bucket = date_trunc('minute', now()) - interval '1 minute';
+
   if has_function_privilege('anon', 'public.ingest_booth_event(jsonb)', 'execute')
     or has_function_privilege('authenticated', 'public.booth_aggregate_report(text,timestamptz,timestamptz)', 'execute') then
     raise exception 'public role can execute a restricted function';

@@ -123,7 +123,10 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
   }, [dispose, invalidate, reset]);
 
   function discardOutput() {
-    if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
+    if (resultUrl.current) {
+      URL.revokeObjectURL(resultUrl.current);
+      setMessage("");
+    }
     resultUrl.current = undefined;
     setOutput(undefined);
   }
@@ -153,9 +156,15 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
       const available = await navigator.mediaDevices.enumerateDevices().catch(() => []);
       if (op !== operation.current) return;
       const knownMultiple = available.filter((device) => device.kind === "videoinput").length > 1;
+      const preferredVideo = { facingMode: { ideal: direction }, width: { ideal: 1600 }, height: { ideal: 1200 } };
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: knownMultiple ? { exact: direction } : { ideal: direction }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+        video: knownMultiple ? { ...preferredVideo, facingMode: { exact: direction } } : preferredVideo,
         audio: false,
+      }).catch((error: unknown) => {
+        if (op !== operation.current || !knownMultiple || !(error instanceof DOMException) || error.name !== "OverconstrainedError") {
+          throw error;
+        }
+        return navigator.mediaDevices.getUserMedia({ video: preferredVideo, audio: false });
       });
       if (op !== operation.current || !video.current) {
         media.getTracks().forEach((item) => item.stop());
@@ -324,5 +333,5 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     }
   }
 
-  return { session, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, select, edit, remove, compose };
+  return { session, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, select, edit, remove, compose, discardOutput };
 }

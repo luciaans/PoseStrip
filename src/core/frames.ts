@@ -36,6 +36,8 @@ export const frameSchema = z.object({
 export type Frame = z.infer<typeof frameSchema>;
 export type Slot = Frame["slots"][number];
 
+export const frameTreatmentSymbols = { plain: "—", stars: "✦", dots: "●", checker: "▪" } satisfies Record<Frame["treatment"], string>;
+
 const layouts = {
   "4-cut": { canvas: { width: 1000, height: 3000 }, slots: [.045, .274, .503, .732].map((y) => ({ x: .075, y, w: .85, h: .21 })) },
   "3-cut": { canvas: { width: 1000, height: 2500 }, slots: [.055, .349, .643].map((y) => ({ x: .075, y, w: .85, h: .267 })) },

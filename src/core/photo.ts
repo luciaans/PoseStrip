@@ -1,4 +1,4 @@
-import type { Frame } from "./frames";
+import { frameTreatmentSymbols, type Frame } from "./frames";
 
 export type Filter = "Original" | "Mono" | "Sepia";
 export type Edit = { zoom: number; x: number; y: number; fit: "cover" | "contain"; mirror: boolean; filter: Filter };
@@ -101,28 +101,15 @@ export function photoPlacement(sourceWidth: number, sourceHeight: number, width:
   return { w, h, x: (width - w) / 2 + edit.x * Math.abs(width - w) / 2, y: (height - h) / 2 + edit.y * Math.abs(height - h) / 2 };
 }
 
-function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, top: number, width: number, height: number) {
-  const { canvas, edit } = photo;
-  const { x, y, w, h } = photoPlacement(canvas.width, canvas.height, width, height, edit);
-  ctx.save();
-  ctx.translate(left, top);
-  ctx.beginPath();
-  ctx.rect(0, 0, width, height);
-  ctx.clip();
-  if (edit.mirror) {
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(canvas, x, y, w, h);
-  ctx.restore();
-  if (edit.filter === "Original") return;
-
+function applyFilter(ctx: CanvasRenderingContext2D, width: number, height: number, filter: Filter) {
   // Canvas 2D filter support varies on Safari. Apply the color transform directly.
-  const pixels = ctx.getImageData(left, top, width, height);
+  const pixels = ctx.getImageData(0, 0, width, height);
   const data = pixels.data;
   for (let index = 0; index < data.length; index += 4) {
-    const [r, g, b] = [data[index], data[index + 1], data[index + 2]];
-    if (edit.filter === "Mono") {
+    const r = data[index];
+    const g = data[index + 1];
+    const b = data[index + 2];
+    if (filter === "Mono") {
       data[index] = data[index + 1] = data[index + 2] = .2126 * r + .7152 * g + .0722 * b;
     } else {
       data[index] = .393 * r + .769 * g + .189 * b;
@@ -130,7 +117,37 @@ function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, to
       data[index + 2] = .272 * r + .534 * g + .131 * b;
     }
   }
-  ctx.putImageData(pixels, left, top);
+  ctx.putImageData(pixels, 0, 0);
+}
+
+function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, top: number, width: number, height: number) {
+  const { canvas, edit } = photo;
+  const { x, y, w, h } = photoPlacement(canvas.width, canvas.height, width, height, edit);
+  // Filter the photo on a transparent layer before compositing it onto the slot.
+  const layer = edit.filter === "Original" ? null : canvasAt(width, height);
+  try {
+    const target = layer ? context(layer) : ctx;
+    target.save();
+    try {
+      if (!layer) target.translate(left, top);
+      target.beginPath();
+      target.rect(0, 0, width, height);
+      target.clip();
+      if (edit.mirror) {
+        target.translate(width, 0);
+        target.scale(-1, 1);
+      }
+      target.drawImage(canvas, x, y, w, h);
+    } finally {
+      target.restore();
+    }
+    if (layer) {
+      applyFilter(target, width, height, edit.filter);
+      ctx.drawImage(layer, left, top);
+    }
+  } finally {
+    if (layer) releaseCanvas(layer);
+  }
 }
 
 export function renderStrip(canvas: HTMLCanvasElement, frame: Frame, photos: readonly (Photo | null)[], scale: number) {
@@ -154,7 +171,7 @@ export function renderStrip(canvas: HTMLCanvasElement, frame: Frame, photos: rea
   ctx.textBaseline = "middle";
   ctx.font = `bold ${Math.max(9, width * .065)}px Georgia, serif`;
   ctx.fillText("PoseStrip", width / 2, footerY, width * .57);
-  const symbol = { plain: "—", stars: "✦", dots: "●", checker: "▪" }[frame.treatment];
+  const symbol = frameTreatmentSymbols[frame.treatment];
   ctx.fillStyle = frame.accent;
   for (const side of [.15, .85]) ctx.fillText(symbol, width * side, footerY);
 }

@@ -90,6 +90,73 @@ test("recovers from denied camera and corrupt input without losing the selected 
   await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
 });
 
+test("retries camera selection when devices lack facing-mode metadata", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    const getUserMedia = devices.getUserMedia.bind(devices);
+    const requests: MediaStreamConstraints[] = [];
+    Object.assign(window, { cameraRequests: requests });
+    devices.enumerateDevices = async () => [{ kind: "videoinput" }, { kind: "videoinput" }] as MediaDeviceInfo[];
+    devices.getUserMedia = async (constraints = {}) => {
+      requests.push(constraints);
+      const mode = typeof constraints.video === "object" ? constraints.video.facingMode : undefined;
+      if (typeof mode === "object" && "exact" in mode) throw new DOMException("No matching camera", "OverconstrainedError");
+      return getUserMedia(constraints);
+    };
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+  const requests = await page.evaluate(() => (window as Window & { cameraRequests?: MediaStreamConstraints[] }).cameraRequests);
+  expect(requests).toEqual([
+    expect.objectContaining({ audio: false, video: expect.objectContaining({ facingMode: { exact: "user" } }) }),
+    expect.objectContaining({ audio: false, video: expect.objectContaining({ facingMode: { ideal: "user" } }) }),
+  ]);
+});
+
+test("changing export options revokes old strips and Sepia preserves white margins", async ({ page }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
+  await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
+  const create = page.getByRole("button", { name: "Create photo strip" });
+  const download = page.getByRole("link", { name: "Download photo strip" });
+  await create.click();
+  const pngUrl = await download.getAttribute("href");
+  const pixels = await page.evaluate(async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url!)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [[700, 300], [350, 700]].map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
+  }, pngUrl);
+  expect(pixels).toEqual([[255, 255, 255, 255], [100, 89, 69, 255]]);
+
+  await page.getByRole("combobox", { name: "Format" }).selectOption("image/jpeg");
+  await expect(download).toHaveCount(0);
+  expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), pngUrl)).toBe(true);
+  await create.click();
+  await expect(download).toHaveAttribute("download", "posestrip-instant-classic.jpg");
+  const jpegUrl = await download.getAttribute("href");
+
+  await page.getByLabel("Smaller file").check();
+  await expect(download).toHaveCount(0);
+  expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), jpegUrl)).toBe(true);
+  await create.click();
+  const smallerJpeg = await page.evaluate(async (url) => {
+    const blob = await (await fetch(url!)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const result = { type: blob.type, width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return result;
+  }, await download.getAttribute("href"));
+  expect(smallerJpeg).toEqual({ type: "image/jpeg", width: 933, height: 1100 });
+});
+
 test("camera countdown, cancel, capture, and navigation stop tracks without requesting audio", async ({ page, context }) => {
   await context.grantPermissions(["camera"]);
   await page.addInitScript(() => {

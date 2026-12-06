@@ -170,9 +170,15 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
           {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
         <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} /></div>
         <div className="output-settings">
-          <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => setFormat(e.target.value as ExportType)}>
+          <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => {
+            booth.discardOutput();
+            setFormat(e.target.value as ExportType);
+          }}>
             <option value="image/png">PNG</option><option value="image/jpeg">JPEG</option></select></label>
-          <label className="check-label"><input type="checkbox" checked={smaller} disabled={phase === "exporting"} onChange={(e) => setSmaller(e.target.checked)} /> Smaller file</label>
+          <label className="check-label"><input type="checkbox" checked={smaller} disabled={phase === "exporting"} onChange={(e) => {
+            booth.discardOutput();
+            setSmaller(e.target.checked);
+          }} /> Smaller file</label>
         </div>
         <button className="button primary print-action" type="button" disabled={!full || busy} onClick={() => void booth.compose(format, smaller)}>
           {phase === "exporting" ? "Creating your strip…" : "Create photo strip"}

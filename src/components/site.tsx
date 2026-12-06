@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import type { Frame } from "@/core/frames";
+import { frameTreatmentSymbols, type Frame } from "@/core/frames";
 
 export function Mark() {
   return <Link prefetch={false} href="/" className="mark" aria-label="PoseStrip home">
@@ -33,6 +33,7 @@ export function SamplePhoto({ sample, sizes, eager = false }: { sample: number; 
 
 export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: number }) {
   const footerStart = Math.max(...frame.slots.map(({ y, h }) => y + h));
+  const symbol = frameTreatmentSymbols[frame.treatment];
   const ratio = frame.canvas.width / frame.canvas.height;
   const sizes = {
     "4-cut": "(max-width: 690px) 100px, 170px",
@@ -50,7 +51,7 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
       </div>;
     })}
     <span className="paper-signature" style={{ top: `${(footerStart + (1 - footerStart) * .53) * 100}%` }}>
-      <span style={{ color: frame.accent }}>{frame.treatment === "stars" ? "✦" : "•"}</span> PoseStrip <span style={{ color: frame.accent }}>{frame.treatment === "stars" ? "✦" : "•"}</span>
+      <span style={{ color: frame.accent }}>{symbol}</span> PoseStrip <span style={{ color: frame.accent }}>{symbol}</span>
     </span>
   </div>;
 }

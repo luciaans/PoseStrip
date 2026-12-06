@@ -5,9 +5,9 @@ import { extname, resolve, sep } from "node:path";
 
 const root = resolve("out");
 const headersFile = await readFile(resolve(root, "_headers"), "utf8");
-const headerRules = headersFile.trim().split(/\n\s*\n/).map((block) => {
-  const [pattern, ...lines] = block.split("\n");
-  return [pattern.slice(0, -1), Object.fromEntries(lines.map((line) => {
+const headerRules = headersFile.trim().split(/\r?\n\s*\r?\n/).map((block) => {
+  const [pattern, ...lines] = block.split(/\r?\n/);
+  return [pattern.trim().replace(/\*$/, ""), Object.fromEntries(lines.map((line) => {
     const split = line.indexOf(":");
     return [line.slice(0, split).trim(), line.slice(split + 1).trim()];
   }))];

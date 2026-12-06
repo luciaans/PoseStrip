@@ -15,6 +15,7 @@ node_modules/
 # Local documentation and tooling
 /docs/
 /AGENTS.md
+/.agent/
 /.agents/
 /.codex/
 /.aws/

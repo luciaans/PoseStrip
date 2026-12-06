@@ -24,6 +24,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.8
+      - run: deno test --config supabase/functions/telemetry/deno.json supabase/functions/telemetry/handler_test.ts
       - run: pnpm build
       - run: pnpm check:export
       - run: pnpm exec playwright install --with-deps chromium

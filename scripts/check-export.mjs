@@ -1,5 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 
 const root = "out";
 const allowedPages = new Set(["booth", "demo-qr", "frames", "privacy", "terms", "_not-found"]);
@@ -32,7 +32,7 @@ async function audit(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const file = join(directory, entry.name);
     if (entry.isDirectory()) { await audit(file); continue; }
-    const path = relative(root, file);
+    const path = relative(root, file).split(sep).join("/");
     if (!entry.isFile() || !allowed(path)) throw new Error(`Unexpected public export file: ${path}`);
     if (texts.has(extname(path)) || path === "_headers") {
       const content = await readFile(file, "utf8");
