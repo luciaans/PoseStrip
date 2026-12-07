@@ -140,6 +140,9 @@ function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
   return <canvas ref={ref} width={48} height={48} aria-hidden />;
 }
 
+// A modal dialog makes everything behind it inert, and the browser handles Escape.
+const openModal = (dialog: HTMLDialogElement | null) => { if (dialog && !dialog.open) dialog.showModal(); };
+
 function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; update: (change: EditChange) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -283,8 +286,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     }
   }
 
-  const editPanel = editing && selected && !cameraOpen && !busy && <div className="edit-float" role="dialog" aria-labelledby="edit-heading"
-    onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setEditing(false); } }}>
+  const editPanel = editing && selected && !cameraOpen && !busy && <dialog className="edit-float" aria-labelledby="edit-heading" ref={openModal}
+    onClose={(e) => { e.stopPropagation(); setEditing(false); }}>
     <div className="studio-title">
       <h3 id="edit-heading">Edit photo {booth.session.active + 1}</h3>
       <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
@@ -295,7 +298,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     </div>
     <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
     <button type="button" className="button secondary remove-photo" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
-  </div>;
+  </dialog>;
 
   return <div style={campaign ? { "--campaign-color": campaign.brand.primaryColor } as CSSProperties : undefined}>
     <div className="booth-heading">
@@ -394,7 +397,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       </section>
     </div>
 
-    {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+    {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={openModal}
       onClose={() => { setFullscreen(false); setEditing(false); }}>
       <button type="button" className="button secondary icon-button strip-full-close" aria-label="Exit full screen" onClick={() => { setFullscreen(false); setEditing(false); }}><X size={20} aria-hidden /></button>
       <StripViewer><StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></StripViewer>

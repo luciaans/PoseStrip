@@ -357,6 +357,8 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
   await full.getByRole("button", { name: "Edit photo 1" }).click();
   await full.getByLabel("Mirror photo").check();
+  // The page behind a popup must not scroll.
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
   await page.keyboard.press("Escape");
   await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
   await expect(full).toBeVisible();
