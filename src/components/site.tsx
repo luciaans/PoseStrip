@@ -2,10 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { frameTreatmentSymbols, type Frame } from "@/core/frames";
+import { HeaderNav } from "./header-nav";
+import { ThemeToggle } from "./theme-toggle";
 
 export function Mark() {
   return <Link prefetch={false} href="/" className="mark" aria-label="PoseStrip home">
-    <Image src="/brands/posestrip/icon-v1.png" alt="" width={26} height={26} />
+    <Image src="/brands/posestrip/icon-v2.png" alt="" width={26} height={26} />
     <span>PoseStrip</span>
   </Link>;
 }
@@ -13,13 +15,30 @@ export function Mark() {
 export function SiteHeader() {
   return <header className="site-header nav"><div className="shell wrap header-inner"><a className="skip-link" href="#main">Skip to content</a>
     <Mark />
-    <nav aria-label="Main navigation"><Link prefetch={false} href="/frames/">Frames</Link><Link prefetch={false} href="/booth/">Open booth</Link></nav>
+    <div className="header-controls">
+      <HeaderNav />
+      <ThemeToggle />
+    </div>
   </div></header>;
 }
 
 export function SiteFooter() {
   return <footer className="site-footer closing"><div className="shell wrap footer-inner">
-    <Mark /><nav aria-label="Footer"><Link prefetch={false} href="/frames/">Frames</Link><Link prefetch={false} href="/privacy/">Privacy</Link><Link prefetch={false} href="/terms/">Terms</Link></nav>
+    <div className="footer-brand">
+      <Mark />
+      <p className="footer-note">
+        © 2026 PoseStrip · Built by{" "}
+        <a href="https://github.com/luciaans" target="_blank" rel="noopener noreferrer">Lucians K.</a>
+        {" & "}
+        <a href="https://github.com/Adibayuluthfiansyah" target="_blank" rel="noopener noreferrer">Adibayu Luthfiansyah</a>
+      </p>
+    </div>
+    <nav aria-label="Footer">
+      <Link prefetch={false} href="/booth/">Booth</Link>
+      <Link prefetch={false} href="/frames/">Frames</Link>
+      <Link prefetch={false} href="/privacy/">Privacy</Link>
+      <Link prefetch={false} href="/terms/">Terms</Link>
+    </nav>
   </div></footer>;
 }
 
@@ -42,6 +61,8 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
     Polaroid: "(max-width: 690px) 300px, 450px",
   }[frame.layout];
   const style = { "--frame-ratio": ratio, aspectRatio: ratio, backgroundColor: frame.paper, color: frame.ink } as CSSProperties;
+  const hasStickers = Boolean(frame.stickers?.length);
+  const signatureTop = footerStart + (1 - footerStart) * (hasStickers ? .52 : .53);
   return <div className="sample-frame" aria-hidden style={style}>
     {frame.slots.map(({ x, y, w, h }, index) => {
       const sample = (index + offset) % 6;
@@ -50,8 +71,32 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
         <SamplePhoto sample={sample} sizes={sizes} />
       </div>;
     })}
-    <span className="paper-signature" style={{ top: `${(footerStart + (1 - footerStart) * .53) * 100}%` }}>
+    <span
+      className="paper-signature"
+      style={{
+        top: `${signatureTop * 100}%`,
+        left: hasStickers ? "37%" : undefined,
+        right: hasStickers ? "27%" : undefined,
+        fontSize: hasStickers ? "4.4cqi" : undefined,
+      }}
+    >
       <span style={{ color: frame.accent }}>{symbol}</span> PoseStrip <span style={{ color: frame.accent }}>{symbol}</span>
     </span>
+    {frame.stickers?.map((sticker, index) => (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        key={index}
+        className="sample-sticker"
+        src={sticker.src}
+        alt=""
+        style={{
+          left: `${sticker.x * 100}%`,
+          top: `${sticker.y * 100}%`,
+          width: `${sticker.w * 100}%`,
+          height: `${sticker.h * 100}%`,
+          transform: sticker.rotate ? `rotate(${sticker.rotate}deg)` : undefined,
+        }}
+      />
+    ))}
   </div>;
 }

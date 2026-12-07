@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera } from "lucide-react";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
-import { releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import { loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
 import { useBooth } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -41,15 +41,22 @@ function StripPreview({ frame, photos }: { frame: Frame; photos: (Photo | null)[
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
-    const draw = requestAnimationFrame(() => {
-      try {
-        renderStrip(target, frame, photos, 480 / Math.max(frame.canvas.width, frame.canvas.height));
-        setFailed(false);
-      } catch {
-        setFailed(true);
-      }
-    });
-    return () => { cancelAnimationFrame(draw); releaseCanvas(target); };
+    let active = true;
+    let frameId = 0;
+    void loadFrameAssets(frame)
+      .catch(() => new Map<string, HTMLImageElement>())
+      .then((assets) => {
+        if (!active) return;
+        frameId = requestAnimationFrame(() => {
+          try {
+            renderStrip(target, frame, photos, 480 / Math.max(frame.canvas.width, frame.canvas.height), assets);
+            setFailed(false);
+          } catch {
+            setFailed(true);
+          }
+        });
+      });
+    return () => { active = false; cancelAnimationFrame(frameId); releaseCanvas(target); };
   }, [frame, photos]);
   return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
     <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
@@ -76,7 +83,13 @@ function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit
   return <div className="editor">
     <div className="editor-row">
       <label>Crop <select value={edit.fit} onChange={(e) => update({ fit: e.target.value as Edit["fit"] })}><option value="cover">Fill slot</option><option value="contain">Fit photo</option></select></label>
-      <label>Filter <select value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}><option>Original</option><option>Mono</option><option>Sepia</option></select></label>
+      <label>Filter <select value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}>
+        <option>Original</option>
+        <option>Mono</option>
+        <option>Sepia</option>
+        <option>Warm Film</option>
+        <option>Cool Fade</option>
+      </select></label>
     </div>
     <label className="range-label">Zoom <input type="range" min="1" max="3" step=".05" value={edit.zoom} onChange={(e) => update({ zoom: Number(e.target.value) })} /></label>
     <label className="range-label">Move horizontally <input type="range" min="-1" max="1" step=".05" value={edit.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label>
@@ -99,6 +112,14 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [format, setFormat] = useState<ExportType>("image/png");
   const [smaller, setSmaller] = useState(false);
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
+  const [flashing, setFlashing] = useState(false);
+
+  useEffect(() => {
+    if (!/^Photo \d+ captured\.$/.test(booth.message)) return;
+    const start = requestAnimationFrame(() => setFlashing(true));
+    const timer = setTimeout(() => setFlashing(false), 220);
+    return () => { cancelAnimationFrame(start); clearTimeout(timer); };
+  }, [booth.message]);
 
   function openCamera() { telemetry.start(); void booth.startCamera(); }
 
@@ -129,13 +150,25 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     <div className="booth-grid">
       <section className="studio" aria-labelledby="capture-heading">
         <div className="studio-title"><h2 id="capture-heading">Photos</h2><span>{completed} / {frame.slots.length}</span></div>
-        <div className="viewfinder">
-          <video ref={videoRef} className={`${cameraOpen ? "active" : ""} ${booth.facing === "user" ? "mirrored" : ""}`}
-            playsInline muted autoPlay aria-label="Live camera preview"
-            aria-hidden={!cameraOpen} onLoadedData={() => booth.setReady(true)} />
-          {!cameraOpen && <div className="viewfinder-empty"><Camera size={34} strokeWidth={1.35} aria-hidden />
-            <span>{phase === "permission" ? "Waiting for camera permission…" : phase === "uploading" ? "Opening your photos…" : "Camera preview"}</span></div>}
-          {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}>{booth.activity.seconds}</div>}
+        <div className="monitor-bezel">
+          <div className="monitor-bar" aria-hidden>
+            <span className={`monitor-status ${cameraOpen ? "live" : ""}`}>{cameraOpen ? "● LIVE" : "○ STANDBY"}</span>
+            <span>SLOT {String(booth.session.active + 1).padStart(2, "0")} / {String(frame.slots.length).padStart(2, "0")}</span>
+            <span>{booth.facing === "user" ? "FRONT" : "REAR"}</span>
+          </div>
+          <div className="viewfinder">
+            <video ref={videoRef} className={`${cameraOpen ? "active" : ""} ${booth.facing === "user" ? "mirrored" : ""}`}
+              playsInline muted autoPlay aria-label="Live camera preview"
+              aria-hidden={!cameraOpen} onLoadedData={() => booth.setReady(true)} />
+            <span className="reticle reticle-tl" aria-hidden />
+            <span className="reticle reticle-tr" aria-hidden />
+            <span className="reticle reticle-bl" aria-hidden />
+            <span className="reticle reticle-br" aria-hidden />
+            {flashing && <div className="shutter-flash" aria-hidden />}
+            {!cameraOpen && <div className="viewfinder-empty"><Camera size={34} strokeWidth={1.35} aria-hidden />
+              <span>{phase === "permission" ? "Waiting for camera permission…" : phase === "uploading" ? "Opening your photos…" : "Camera preview"}</span></div>}
+            {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}>{booth.activity.seconds}</div>}
+          </div>
         </div>
         <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
           className="slot-button" type="button" key={index} disabled={busy}
