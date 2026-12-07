@@ -41,7 +41,7 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
     }
   });
   await page.goto("/booth/?frame=instant-classic");
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await expect(page.getByText("1 photo added.")).toBeVisible();
   await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByLabel("Mirror photo").check();
@@ -85,9 +85,9 @@ test("recovers from denied camera and corrupt input without losing the selected 
   await page.goto("/booth/?frame=instant-classic");
   await page.getByRole("button", { name: "Open camera" }).click();
   await expect(page.getByText(/Camera access was blocked/)).toBeVisible();
-  await page.locator('input[type="file"]').setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("broken") });
+  await page.locator('input[type="file"][multiple]').setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("broken") });
   await expect(page.getByText(/Choose a valid JPG or PNG/)).toBeVisible();
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("combobox", { name: "Format", exact: true }).selectOption("image/jpeg");
   await page.getByLabel("Smaller file").check();
   await page.getByRole("button", { name: "Create photo strip" }).click();
@@ -129,7 +129,7 @@ test("retries camera selection when devices lack facing-mode metadata", async ({
 
 test("changing export options revokes old strips and Sepia preserves white margins", async ({ page }) => {
   await page.goto("/booth/?frame=instant-classic");
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
   await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
@@ -246,7 +246,7 @@ test("clears exported object URLs across 20 local resets and back/forward cache 
   await page.goto("/booth/?frame=instant-classic");
   const photo = await syntheticPhoto(page);
   for (let i = 0; i < 20; i++) {
-    await page.locator('input[type="file"]').setInputFiles(photo);
+    await page.locator('input[type="file"][multiple]').setInputFiles(photo);
     await page.getByRole("button", { name: "Create photo strip" }).click();
     const url = await page.getByRole("link", { name: "Download photo strip" }).getAttribute("href");
     if (i === 19) await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
@@ -273,7 +273,7 @@ test("normalizes a rotated JPEG exactly once and preserves other slots during re
   // EXIF orientation 6 rotates the two horizontal color bands into vertical order.
   const exif = Buffer.from("ffe100224578696600004d4d002a00000008000101120003000000010006000000000000", "hex");
   const photo = { name: "orientation-6.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([original.subarray(0, 2), exif, original.subarray(2)]) };
-  const input = page.locator('input[type="file"]');
+  const input = page.locator('input[type="file"][multiple]');
   await input.setInputFiles([photo, photo, photo]);
   await expect(page.getByText("3 photos added.")).toBeVisible();
   await page.getByRole("button", { name: "Photo 2, filled" }).click();
@@ -300,9 +300,9 @@ test("normalizes a rotated JPEG exactly once and preserves other slots during re
 test("switching frames keeps photos, including ones a smaller layout hides", async ({ page }) => {
   await page.goto("/booth/?frame=after-hours");
   const photo = await syntheticPhoto(page);
-  await page.locator('input[type="file"]').setInputFiles(photo);
+  await page.locator('input[type="file"][multiple]').setInputFiles(photo);
   await expect(page.getByText("1 photo added.")).toBeVisible();
-  await page.locator('input[type="file"]').setInputFiles(photo);
+  await page.locator('input[type="file"][multiple]').setInputFiles(photo);
   await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
   const frame = page.getByRole("combobox", { name: "Frame", exact: true });
   await frame.selectOption("instant-classic");
@@ -318,7 +318,7 @@ test("switching frames keeps photos, including ones a smaller layout hides", asy
 
 test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, context }) => {
   await page.goto("/booth/?frame=instant-classic");
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Edit photo 1" }).click();
   const zoom = page.getByRole("slider", { name: "Zoom" });
   const preview = page.getByRole("img", { name: /Edited photo preview/ });
@@ -340,7 +340,7 @@ test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, 
 
 test("full screen strip edits photos and Escape closes the editor before the view", async ({ page }) => {
   await page.goto("/booth/?frame=after-hours");
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Zoom: view strip full screen" }).click();
   const full = page.getByRole("dialog", { name: "Full screen strip" });
   const strip = full.getByRole("img", { name: /strip with/ });
@@ -372,8 +372,80 @@ test("share hands the finished strip to the system share sheet", async ({ page }
     navigator.share = async (data) => { Object.assign(window, { shared: data?.files?.map((file) => file.name) }); };
   });
   await page.goto("/booth/?frame=instant-classic");
-  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Create photo strip" }).click();
   await page.getByRole("button", { name: "Share to Instagram & more" }).click();
   await expect.poll(() => page.evaluate(() => (window as Window & { shared?: string[] }).shared)).toEqual(["posestrip-instant-classic.png"]);
+});
+
+test("IG Story export is 9:16 with a selectable background", async ({ page }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("combobox", { name: "Size" }).selectOption("story");
+  await expect(page.getByRole("img", { name: "Instagram Story preview" })).toBeVisible();
+  await page.getByRole("button", { name: "Custom" }).click();
+  await page.getByRole("button", { name: "Use color #111113" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  const link = page.getByRole("link", { name: "Download photo strip" });
+  await expect(link).toHaveAttribute("download", "posestrip-instant-classic-story.png");
+  const result = await page.evaluate(async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url!)).blob());
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    return { width: bitmap.width, height: bitmap.height, corner: [...ctx.getImageData(0, 0, 1, 1).data] };
+  }, await link.getAttribute("href"));
+  expect(result).toEqual({ width: 1080, height: 1920, corner: [17, 17, 19, 255] });
+});
+
+test("IG Story accepts a custom color and a custom background image", async ({ page }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  const photo = await syntheticPhoto(page);
+  await page.locator('input[type="file"][multiple]').setInputFiles(photo);
+  await page.getByRole("combobox", { name: "Size" }).selectOption("story");
+  await page.getByRole("button", { name: "Custom" }).click();
+  await page.getByLabel("Hex color").fill("#00ff00");
+  const preview = page.getByRole("img", { name: "Instagram Story preview" });
+  const corner = () => preview.evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext("2d")!.getImageData(2, 2, 1, 1).data].join());
+  await expect.poll(corner).toBe("0,255,0,255");
+  // A gradient runs from color 1 in the top left to color 2 in the bottom right.
+  await page.getByRole("button", { name: "Gradient", exact: true }).click();
+  await page.getByRole("button", { name: "Color 2" }).click();
+  await page.getByLabel("Hex color").fill("#0000ff");
+  const far = () => preview.evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext("2d")!.getImageData(canvas.width - 3, canvas.height - 3, 1, 1).data]);
+  await expect.poll(async () => (await far())[2]).toBeGreaterThan(240);
+  expect((await corner()).split(",").map(Number)[1]).toBeGreaterThan(240);
+  await page.getByRole("button", { name: "Solid" }).click();
+  await expect.poll(corner).toBe("0,255,0,255");
+  await page.getByLabel("Background image file").setInputFiles(photo);
+  await expect.poll(corner).not.toBe("0,255,0,255");
+  // Drag and scroll on the preview move and zoom the uploaded background.
+  const box = (await preview.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 20);
+  await page.mouse.wheel(0, -300);
+  const zoom = page.getByRole("slider", { name: "Zoom" });
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.2);
+  const pixels = () => preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const beforeDrag = await pixels();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(pixels).not.toBe(beforeDrag);
+  await page.getByRole("button", { name: "Remove image" }).click();
+  await expect.poll(corner).toBe("0,255,0,255");
+});
+
+test("the timer can be changed and drives the countdown", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.goto("/booth/?frame=after-hours");
+  await page.getByRole("button", { name: "Timer 5 seconds" }).click();
+  await expect(page.getByRole("button", { name: "Timer 5 seconds" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(page.getByRole("status", { name: "5 seconds to photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel countdown" }).click();
+  await page.getByRole("button", { name: "Timer off" }).click();
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(page.getByText("Photo 1 captured.")).toBeVisible({ timeout: 2000 });
 });
