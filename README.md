@@ -9,13 +9,13 @@
 Make photobooth strips and Instagram Stories right in your browser. Photos stay on your device; optional event analytics are opt-in.
 
 <p>
-  <img src="https://img.shields.io/badge/PHOTOS-ON--DEVICE-52525b?style=for-the-badge&labelColor=18181b" alt="Photos stay on-device; event analytics are opt-in" />
-  <img src="https://img.shields.io/badge/FRAMES-9%20DESIGNS%20%C2%B7%204%20LAYOUTS-52525b?style=for-the-badge&labelColor=18181b" alt="Frames: 9 Designs, 4 Layouts" />
-  <img src="https://img.shields.io/badge/EXPORT-PNG%20%C2%B7%20JPEG%20%C2%B7%20IG%20STORY-52525b?style=for-the-badge&labelColor=18181b" alt="Export: PNG, JPEG, IG Story" />
+  <img src="https://img.shields.io/badge/PHOTOS-ON--DEVICE-2b55c4?style=for-the-badge&labelColor=18181b" alt="Photos stay on-device; event analytics are opt-in" />
+  <img src="https://img.shields.io/badge/FRAMES-9%20DESIGNS%20%C2%B7%204%20LAYOUTS-2b55c4?style=for-the-badge&labelColor=18181b" alt="Frames: 9 Designs, 4 Layouts" />
+  <img src="https://img.shields.io/badge/EXPORT-PNG%20%C2%B7%20JPEG%20%C2%B7%20IG%20STORY-2b55c4?style=for-the-badge&labelColor=18181b" alt="Export: PNG, JPEG, IG Story" />
 </p>
 <p>
-  <img src="https://img.shields.io/badge/STACK-NEXT.JS%2016%20%C2%B7%20REACT%2019-52525b?style=for-the-badge&labelColor=18181b" alt="Stack: Next.js 16, React 19" />
-  <img src="https://img.shields.io/badge/THEME-LIGHT%20%26%20DARK-52525b?style=for-the-badge&labelColor=18181b" alt="Theme: Light & Dark" />
+  <img src="https://img.shields.io/badge/STACK-NEXT.JS%2016%20%C2%B7%20REACT%2019-2b55c4?style=for-the-badge&labelColor=18181b" alt="Stack: Next.js 16, React 19" />
+  <img src="https://img.shields.io/badge/THEME-LIGHT%20%26%20DARK-2b55c4?style=for-the-badge&labelColor=18181b" alt="Theme: Light & Dark" />
 </p>
 
 [Features](#features) · [Quick start](#quick-start) · [Testing](#testing) · [Configuration](#configuration) · [Contributing](#contributing)
@@ -78,6 +78,8 @@ For an approved hosted event pilot, copy [`.env.example`](.env.example) to a loc
 | `NEXT_PUBLIC_EVENT_BOOTH_ENABLED` | `false` | Set to `true` to enable hosted event routes. The demo works on localhost with the default. |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Empty | Set the canonical HTTPS origin for stable event QR codes. An empty value uses the current origin. |
 | `NEXT_PUBLIC_TELEMETRY_URL` | Empty | Set the approved HTTPS collector URL ending in `/functions/v1/telemetry` to offer opt-in event statistics. An empty value keeps statistics disabled. |
+
+Event campaigns are currently defined in [`src/core/campaigns.ts`](src/core/campaigns.ts). Enabling the event flag exposes configured campaigns; it does not create a new campaign. CTA domains must also be added to the HTTPS allowlist in that file.
 
 Git ignores `.env.local`. Values prefixed with `NEXT_PUBLIC_` are visible in the browser. Store credentials in your provider's server-side configuration or secret store. Supabase supplies the Edge Function's server credentials. Restart the dev server or rebuild after changing public configuration.
 
