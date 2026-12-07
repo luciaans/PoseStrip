@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
-import { drawPhoto, loadFrameAssets, releaseCanvas,renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import { drawPhoto, loadFrameAssets, photoPlacement, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
 import { useBooth } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -82,8 +82,24 @@ function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
   return <canvas ref={ref} width={48} height={48} aria-hidden />;
 }
 
-function EditPreview({ photo, aspect }: { photo: Photo; aspect: number }) {
+function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; update: (edit: Partial<Edit>) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const last = useRef<{ x: number; y: number }>(null);
+
+  function drag(event: PointerEvent<HTMLCanvasElement>) {
+    if (!last.current) return;
+    const target = event.currentTarget;
+    const box = target.getBoundingClientRect();
+    // object-fit: contain can letterbox the canvas, so the larger ratio is the real scale.
+    const scale = Math.max(target.width / box.width, target.height / box.height);
+    const dx = (event.clientX - last.current.x) * scale * (photo.edit.mirror ? -1 : 1);
+    const dy = (event.clientY - last.current.y) * scale;
+    last.current = { x: event.clientX, y: event.clientY };
+    const { w, h } = photoPlacement(photo.canvas.width, photo.canvas.height, target.width, target.height, photo.edit);
+    const move = (value: number, delta: number, slack: number) => slack < 1 ? value : Math.max(-1, Math.min(1, value + delta / (slack / 2)));
+    update({ x: move(photo.edit.x, dx, Math.abs(target.width - w)), y: move(photo.edit.y, dy, Math.abs(target.height - h)) });
+  }
+
   useEffect(() => {
     const frameId = requestAnimationFrame(() => {
       const target = ref.current;
@@ -98,7 +114,9 @@ function EditPreview({ photo, aspect }: { photo: Photo; aspect: number }) {
     });
     return () => cancelAnimationFrame(frameId);
   }, [photo, aspect]);
-  return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview" />;
+  return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview. Drag to move the photo."
+    onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = { x: e.clientX, y: e.clientY }; }}
+    onPointerMove={drag} onPointerUp={() => { last.current = null; }} onPointerCancel={() => { last.current = null; }} />;
 }
 
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
@@ -261,9 +279,10 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
       </div>
       <div className="editor-layout">
-        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} />
+        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
         <PhotoEditor edit={selected.edit} update={booth.edit} />
       </div>
+      <p className="status-message">Drag the photo to move it. Zoom in for more room.</p>
       <button type="button" className="button quiet" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
     </div>}
   </div>;

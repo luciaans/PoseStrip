@@ -45,6 +45,16 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   await expect(page.getByText("1 photo added.")).toBeVisible();
   await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByLabel("Mirror photo").check();
+  await page.getByLabel("Zoom").fill("2");
+  const box = (await page.getByRole("img", { name: /Edited photo preview/ }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2);
+  await page.mouse.up();
+  // Mirrored photo: dragging right must lower the stored horizontal offset.
+  expect(Number(await page.getByLabel("Move horizontally").inputValue())).toBeLessThan(0);
+  await page.getByLabel("Move horizontally").fill("0");
+  await page.getByLabel("Zoom").fill("1");
   await page.getByRole("button", { name: "Close editor" }).click();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
