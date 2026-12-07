@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "Privacy" };
+export const metadata: Metadata = { title: "Privacy", description: "How PoseStrip handles your camera, photos and optional event statistics." };
 
 export default function PrivacyPage() {
   return <main id="main" className="shell content-page prose">
+    <p className="eyebrow">Legal</p>
     <h1>Privacy</h1>
     <h2>Your camera and photos</h2>
     <p>PoseStrip requests camera access when you open the camera. It never requests microphone access. Captured and selected photos are processed in your browser and held in memory for the current session. Leaving the booth or starting over clears the session. Photos and completed strips are never sent to PoseStrip.</p>

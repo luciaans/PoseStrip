@@ -44,7 +44,7 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await expect(page.getByText("1 photo added.")).toBeVisible();
   await page.getByRole("button", { name: "Edit photo 1" }).click();
-  await page.getByLabel("Mirror photo").check();
+  await page.getByRole("checkbox", { name: "Mirror photo" }).check();
   await page.getByRole("slider", { name: "Zoom" }).fill("2");
   const box = (await page.getByRole("img", { name: /Edited photo preview/ }).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -89,7 +89,7 @@ test("recovers from denied camera and corrupt input without losing the selected 
   await expect(page.getByText(/Choose a valid JPG or PNG/)).toBeVisible();
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("combobox", { name: "Format", exact: true }).selectOption("image/jpeg");
-  await page.getByLabel("Smaller file").check();
+  await page.getByRole("checkbox", { name: "Smaller file" }).check();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download photo strip" }).click();
@@ -158,7 +158,7 @@ test("changing export options revokes old strips and Sepia preserves white margi
   await expect(download).toHaveAttribute("download", "posestrip-instant-classic.jpg");
   const jpegUrl = await download.getAttribute("href");
 
-  await page.getByLabel("Smaller file").check();
+  await page.getByRole("checkbox", { name: "Smaller file" }).check();
   await expect(download).toHaveCount(0);
   expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), jpegUrl)).toBe(true);
   await create.click();
@@ -353,14 +353,15 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 120, { steps: 6 });
   await page.mouse.up();
   expect((await strip.boundingBox())!.y).toBeGreaterThan(zoomed);
+  const editor = page.getByRole("dialog", { name: "Edit photo 1" });
   // A drag that starts on a photo must not open the editor.
-  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
+  await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toHaveCount(0);
   await full.getByRole("button", { name: "Edit photo 1" }).click();
-  await full.getByLabel("Mirror photo").check();
+  await editor.getByRole("checkbox", { name: "Mirror photo" }).check();
   // The page behind a popup must not scroll.
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
   await page.keyboard.press("Escape");
-  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
+  await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toHaveCount(0);
   await expect(full).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(full).toHaveCount(0);
@@ -448,4 +449,29 @@ test("the timer can be changed and drives the countdown", async ({ page, context
   await page.getByRole("button", { name: "Timer off" }).click();
   await page.getByRole("button", { name: "Take photo" }).click();
   await expect(page.getByText("Photo 1 captured.")).toBeVisible({ timeout: 2000 });
+});
+
+test("the photo editor can be dragged and resized", async ({ page }) => {
+  await page.goto("/booth/");
+  await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
+  const panel = page.getByRole("dialog", { name: "Edit photo 1" });
+  const preview = panel.getByRole("img", { name: /Edited photo preview/ });
+  const drag = async (target: typeof panel, dx: number, dy: number) => {
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(300);
+  const before = (await panel.boundingBox())!;
+  await drag(panel.getByRole("heading", { name: "Edit photo 1" }), -200, -60);
+  const moved = (await panel.boundingBox())!;
+  expect(moved.x).toBeCloseTo(before.x - 200, 0);
+  const small = (await preview.boundingBox())!.width;
+  await drag(panel.getByRole("button", { name: "Resize editor" }), -160, 0);
+  expect((await panel.boundingBox())!.width).toBeCloseTo(moved.width + 160, 0);
+  expect((await preview.boundingBox())!.width).toBeGreaterThan(small + 100);
 });

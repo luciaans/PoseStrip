@@ -4,13 +4,25 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { Camera, CameraOff, ChevronDown, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, Timer, X } from "lucide-react";
+import { Camera, CameraOff, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, Timer, X } from "lucide-react";
 import { BoothSkeleton } from "@/components/booth-skeleton";
+import { Pop, Reveal } from "@/components/motion";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo, type Story } from "@/core/photo";
 import { defaultStory, StoryDesigner } from "./story-designer";
-import { openModal, useDragZoom } from "./use-drag-zoom";
+import { useDragZoom } from "./use-drag-zoom";
+import { useFloating } from "./use-floating";
 import checkIcon from "./check-icon.json";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
@@ -31,7 +43,7 @@ export function BoothRoute() {
   if (slug !== null && !campaign) return <div className="content-page prose">
     <h1>Event booth unavailable</h1>
     <p>This event booth may have ended. You can still make a strip in the public booth.</p>
-    <Link className="button primary" href="/booth/">Open public booth</Link>
+    <Link className={cn(buttonVariants())} href="/booth/">Open public booth</Link>
   </div>;
   return <BoothSelection key={`${slug ?? "public"}:${params.get("frame") ?? ""}`} requested={params.get("frame")} campaign={campaign} />;
 }
@@ -186,22 +198,23 @@ function CheckIcon() {
   return <span ref={ref} className="check-icon" aria-hidden />;
 }
 
+function Range({ label, value, min, max, change }: { label: string; value: number; min: number; max: number; change: (value: number) => void }) {
+  return <div className="range-label"><span aria-hidden>{label}</span>
+    <Slider label={label} value={[value]} min={min} max={max} step={.05} onValueChange={(next) => change(Array.isArray(next) ? next[0] : next as number)} /></div>;
+}
+
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
   return <div className="editor">
     <div className="editor-row">
-      <label>Crop <select value={edit.fit} onChange={(e) => update({ fit: e.target.value as Edit["fit"] })}><option value="cover">Fill slot</option><option value="contain">Fit photo</option></select></label>
-      <label>Filter <select value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}>
-        <option>Original</option>
-        <option>Mono</option>
-        <option>Sepia</option>
-        <option>Warm Film</option>
-        <option>Cool Fade</option>
-      </select></label>
+      <label>Crop <NativeSelect value={edit.fit} onChange={(e) => update({ fit: e.target.value as Edit["fit"] })}><NativeSelectOption value="cover">Fill slot</NativeSelectOption><NativeSelectOption value="contain">Fit photo</NativeSelectOption></NativeSelect></label>
+      <label>Filter <NativeSelect value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}>
+        {["Original", "Mono", "Sepia", "Warm Film", "Cool Fade"].map((name) => <NativeSelectOption key={name}>{name}</NativeSelectOption>)}
+      </NativeSelect></label>
     </div>
-    <label className="range-label">Zoom <input type="range" min="1" max="3" step=".05" value={edit.zoom} onChange={(e) => update({ zoom: Number(e.target.value) })} /></label>
-    <label className="range-label">Move horizontally <input type="range" min="-1" max="1" step=".05" value={edit.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label>
-    <label className="range-label">Move vertically <input type="range" min="-1" max="1" step=".05" value={edit.y} onChange={(e) => update({ y: Number(e.target.value) })} /></label>
-    <label className="check-label"><input type="checkbox" checked={edit.mirror} onChange={(e) => update({ mirror: e.target.checked })} /> Mirror photo</label>
+    <Range label="Zoom" value={edit.zoom} min={1} max={3} change={(zoom) => update({ zoom })} />
+    <Range label="Move horizontally" value={edit.x} min={-1} max={1} change={(x) => update({ x })} />
+    <Range label="Move vertically" value={edit.y} min={-1} max={1} change={(y) => update({ y })} />
+    <label className="check-label"><Checkbox checked={edit.mirror} onCheckedChange={(mirror) => update({ mirror })} /> Mirror photo</label>
   </div>;
 }
 
@@ -231,6 +244,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const floating = useFloating();
   const [fullscreen, setFullscreen] = useState(false);
   // Plain successes show as a short pill. Anything else, errors included, stays below the buttons.
   const added = /^(\d+ photos? added|Photo \d+ captured)\.$/.test(booth.message);
@@ -259,19 +273,26 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     }
   }
 
-  const editPanel = editing && selected && !cameraOpen && !busy && <dialog className="edit-float" aria-labelledby="edit-heading" ref={openModal}
-    onClose={(e) => { e.stopPropagation(); setEditing(false); }}>
-    <div className="studio-title">
-      <h3 id="edit-heading">Edit photo {booth.session.active + 1}</h3>
-      <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
-    </div>
-    <div className="editor-layout">
-      <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
-      <PhotoEditor edit={selected.edit} update={booth.edit} />
-    </div>
-    <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
-    <button type="button" className="button secondary remove-photo" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
-  </dialog>;
+  const closeFullscreen = () => { setFullscreen(false); setEditing(false); };
+
+  const editPanel = <Dialog open={Boolean(editing && selected && !cameraOpen && !busy)} onOpenChange={(open) => { if (!open) setEditing(false); }} disablePointerDismissal>
+    {selected && <DialogContent showCloseButton={false} style={floating.style}
+      className="top-auto left-auto block translate-x-0 translate-y-0 overflow-y-auto transition-none min-[691px]:right-[min(var(--right),calc(100vw-var(--width)))] min-[691px]:bottom-(--bottom) min-[691px]:max-h-[calc(100dvh-var(--bottom)-0.5rem)] min-[691px]:w-(--width) sm:max-w-[calc(100%-1rem)] max-[690px]:inset-x-0 max-[690px]:bottom-0 max-[690px]:max-h-[75dvh] max-[690px]:w-full max-[690px]:max-w-none max-[690px]:rounded-b-none">
+      <button type="button" aria-label="Resize editor" tabIndex={-1} className="absolute top-0 left-0 size-5 cursor-nwse-resize touch-none rounded-tl-xl max-[690px]:hidden" data-resize {...floating.handlers}>
+        <span className="absolute top-1.5 left-1.5 size-2 border-t-2 border-l-2 border-input" aria-hidden />
+      </button>
+      <div className="studio-title touch-none select-none min-[691px]:cursor-move" {...floating.handlers}>
+        <DialogTitle>Edit photo {booth.session.active + 1}</DialogTitle>
+        <DialogClose render={<Button variant="outline" size="icon-sm" aria-label="Close editor" />}><X aria-hidden /></DialogClose>
+      </div>
+      <div className="editor-layout">
+        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
+        <PhotoEditor edit={selected.edit} update={booth.edit} />
+      </div>
+      <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
+      <Button variant="destructive" className="mt-2 w-full" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</Button>
+    </DialogContent>}
+  </Dialog>;
 
   return <div style={campaign ? { "--campaign-color": campaign.brand.primaryColor } as CSSProperties : undefined}>
     <div className="booth-heading">
@@ -280,17 +301,17 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
-      <button className="button secondary" type="button" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); setStory(defaultStory); }}><RotateCcw size={16} aria-hidden /> Start over</button>
+      <Button variant="outline" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); setStory(defaultStory); }}><RotateCcw data-icon="inline-start" aria-hidden /> Start over</Button>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">
-      <input type="checkbox" checked={telemetry.consent} onChange={(e) => telemetry.changeConsent(e.target.checked)} />
+      <Checkbox checked={telemetry.consent} onCheckedChange={telemetry.changeConsent} />
       Share optional event statistics
     </label><Link href="/privacy/">What is shared?</Link></div>}
 
     <div className="booth-grid">
-      <section className="studio" aria-labelledby="capture-heading">
-        <div className="studio-title"><h2 id="capture-heading">Photos</h2><span>{completed} / {frame.slots.length}</span></div>
+      <section className="studio" aria-labelledby="capture-heading"><Reveal className="h-full"><Card className="h-full max-[690px]:[--card-spacing:--spacing(2.5)]"><CardContent className="studio-body">
+        <div className="studio-title"><h2 id="capture-heading">Photos</h2><Badge variant="secondary" className="font-mono tabular-nums">{completed} / {frame.slots.length}</Badge></div>
         <div className="monitor-bezel">
           <div className="monitor-bar" aria-hidden>
             <span className={`monitor-status ${cameraOpen ? "live" : ""}`}>{cameraOpen ? "● LIVE" : "○ STANDBY"}</span>
@@ -301,7 +322,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             <video ref={videoRef} className={`${cameraOpen ? "active" : ""} ${booth.facing === "user" ? "mirrored" : ""}`}
               playsInline muted autoPlay aria-label="Live camera preview"
               aria-hidden={!cameraOpen} onLoadedData={() => booth.setReady(true)} />
-            {(phase === "uploading" || phase === "permission") && <span className="skeleton screen-loading" aria-hidden />}
+            {(phase === "uploading" || phase === "permission") && <Skeleton className="screen-loading" aria-hidden />}
             <span className="thirds" aria-hidden />
             {cameraOpen && <span className="focus-box" aria-hidden />}
             <span className="reticle reticle-tl" aria-hidden />
@@ -311,90 +332,96 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             {flashing && <div className="shutter-flash" aria-hidden />}
             {!cameraOpen && <div className="viewfinder-empty"><Camera size={34} strokeWidth={1.35} aria-hidden />
               <span>{phase === "permission" ? "Waiting for camera permission…" : phase === "uploading" ? "Opening your photos…" : "Camera preview"}</span></div>}
-            <div className="timer-picker" role="group" aria-label="Timer">
-              <Timer size={14} aria-hidden />
-              {timers.map((seconds) => <button key={seconds} type="button" disabled={phase === "countdown"} aria-pressed={timer === seconds}
-                aria-label={seconds ? `Timer ${seconds} seconds` : "Timer off"} onClick={() => setTimer(seconds)}>{seconds ? `${seconds}s` : "Off"}</button>)}
+            <div className="timer-picker">
+              <Timer size={14} className="mr-1" aria-hidden />
+              <ToggleGroup aria-label="Timer" spacing={0.5} value={[String(timer)]} disabled={phase === "countdown"} onValueChange={([next]) => { if (next !== undefined) setTimer(Number(next)); }}>
+                {timers.map((seconds) => <ToggleGroupItem key={seconds} value={String(seconds)} size="sm" aria-label={seconds ? `Timer ${seconds} seconds` : "Timer off"}
+                  className="h-7 min-w-9 rounded-full px-2 text-xs font-medium text-white/70 tabular-nums hover:bg-white/10 hover:text-white aria-pressed:bg-white aria-pressed:text-zinc-900">{seconds ? `${seconds}s` : "Off"}</ToggleGroupItem>)}
+              </ToggleGroup>
             </div>
-            {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}>{booth.activity.seconds}</div>}
+            {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}><Pop key={booth.activity.seconds} from={1.6}>{booth.activity.seconds}</Pop></div>}
           </div>
         </div>
-        <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
-          className={`slot-button ${phase === "uploading" && !photo ? "skeleton" : ""}`} type="button" key={index} disabled={busy}
+        <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <Button
+          variant="outline" size="icon" key={index} disabled={busy}
+          className={`size-13 overflow-hidden p-0 max-[690px]:size-11 [&_canvas]:size-full font-mono text-muted-foreground aria-pressed:ring-2 aria-pressed:ring-ring aria-pressed:ring-offset-2 aria-pressed:ring-offset-card ${phase === "uploading" && !photo ? "animate-pulse" : ""}`}
           aria-label={`Photo ${index + 1}, ${photo ? "filled" : "empty"}`} aria-pressed={booth.session.active === index}
-          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
+          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <Pop className="size-full"><SlotThumbnail canvas={photo.canvas} /></Pop> : <span>{index + 1}</span>}</Button>)}</div>
         <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
           onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { setEditing(false); telemetry.start(); void booth.upload(files); } }} />
         <div className="booth-actions">
-          {phase === "countdown" ? <button type="button" className="button primary" onClick={booth.cancelCountdown}>Cancel countdown</button> :
-            cameraOpen ? <button type="button" className="button primary" disabled={!booth.ready} onClick={() => booth.capture(timer)}><Camera size={18} aria-hidden /> {selected ? "Retake photo" : "Take photo"}</button> :
-            <button type="button" className="button primary" disabled={busy} onClick={openCamera}><Camera size={18} aria-hidden /> Open camera</button>}
-          <button className="button secondary" type="button" disabled={phase === "uploading" || phase === "exporting"} onClick={() => picker.current?.click()}>
-            <ImagePlus size={18} aria-hidden /> {full ? "Replace photo" : "Upload photos"}
-          </button>
-          {cameraOpen && <button className="button secondary icon-button" type="button" aria-label="Switch camera" title="Switch camera"
-            onClick={() => void booth.startCamera(booth.facing === "user" ? "environment" : "user")}><SwitchCamera size={19} aria-hidden /></button>}
-          {(cameraOpen || phase === "permission" || phase === "uploading") && <button className="button quiet" type="button" onClick={booth.stop}>
-            <CameraOff size={17} aria-hidden /> {phase === "uploading" ? "Cancel upload" : "Close camera"}
-          </button>}
+          {phase === "countdown" ? <Button onClick={booth.cancelCountdown}>Cancel countdown</Button> :
+            cameraOpen ? <Button disabled={!booth.ready} onClick={() => booth.capture(timer)}><Camera data-icon="inline-start" aria-hidden /> {selected ? "Retake photo" : "Take photo"}</Button> :
+            <Button disabled={busy} onClick={openCamera}><Camera data-icon="inline-start" aria-hidden /> Open camera</Button>}
+          <Button variant="outline" disabled={phase === "uploading" || phase === "exporting"} onClick={() => picker.current?.click()}>
+            <ImagePlus data-icon="inline-start" aria-hidden /> {full ? "Replace photo" : "Upload photos"}
+          </Button>
+          {cameraOpen && <Button variant="outline" size="icon" data-icon-only aria-label="Switch camera" title="Switch camera"
+            onClick={() => void booth.startCamera(booth.facing === "user" ? "environment" : "user")}><SwitchCamera aria-hidden /></Button>}
+          {(cameraOpen || phase === "permission" || phase === "uploading") && <Button variant="ghost" onClick={booth.stop}>
+            <CameraOff data-icon="inline-start" aria-hidden /> {phase === "uploading" ? "Cancel upload" : "Close camera"}
+          </Button>}
         </div>
         <p className="status-message" role="status">{added ? "" : booth.message}</p>
-      </section>
+      </CardContent></Card></Reveal></section>
 
-      <section className="print-panel" aria-labelledby="print-heading">
+      <section className="print-panel" aria-labelledby="print-heading"><Reveal delay={.1}><Card><CardContent>
         <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
-        <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={busy}
+        <div className="frame-select"><label htmlFor="frame">Frame</label><NativeSelect id="frame" value={frame.id} disabled={busy}
           onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(next.slots.length); selectFrame(next); } }}>
-          {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
-        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} />
-          <button type="button" className="button secondary strip-zoom" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 size={14} aria-hidden /> Zoom</button>
+          {available.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name} · {item.layout}</NativeSelectOption>)}</NativeSelect></div>
+        <div className="strip-stage"><Reveal key={frame.id}><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></Reveal>
+          <Button variant="outline" size="sm" className="absolute right-2 bottom-2" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 data-icon="inline-start" aria-hidden /> Zoom</Button>
         </div>
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
         <div className="output-settings">
-          <label>Size <select value={vertical ? "story" : "strip"} disabled={phase === "exporting"} onChange={(e) => {
+          <label>Size <NativeSelect value={vertical ? "story" : "strip"} disabled={phase === "exporting"} onChange={(e) => {
             booth.discardOutput();
             setVertical(e.target.value === "story");
             setDesigning(e.target.value === "story");
           }}>
-            <option value="strip">Strip only</option><option value="story">IG Story 9:16</option></select></label>
-          {vertical && <button type="button" className="button secondary" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</button>}
-          <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => {
+            <NativeSelectOption value="strip">Strip only</NativeSelectOption><NativeSelectOption value="story">IG Story 9:16</NativeSelectOption></NativeSelect></label>
+          {vertical && <Button variant="outline" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</Button>}
+          <label>Format <NativeSelect value={format} disabled={phase === "exporting"} onChange={(e) => {
             booth.discardOutput();
             setFormat(e.target.value as ExportType);
           }}>
-            <option value="image/png">PNG</option><option value="image/jpeg">JPEG</option></select></label>
-          <label className="check-label"><input type="checkbox" checked={smaller} disabled={phase === "exporting"} onChange={(e) => {
+            <NativeSelectOption value="image/png">PNG</NativeSelectOption><NativeSelectOption value="image/jpeg">JPEG</NativeSelectOption></NativeSelect></label>
+          <label className="check-label"><Checkbox checked={smaller} disabled={phase === "exporting"} onCheckedChange={(checked) => {
             booth.discardOutput();
-            setSmaller(e.target.checked);
+            setSmaller(checked);
           }} /> Smaller file</label>
         </div>
-        <button className="button primary print-action" type="button" disabled={!full || busy} onClick={() => void booth.compose(format, smaller, vertical ? story : undefined)}>
+        <Button size="lg" className="w-full" disabled={!full || busy} onClick={() => void booth.compose(format, smaller, vertical ? story : undefined)}>
           {phase === "exporting" ? "Creating your strip…" : "Create photo strip"}
-        </button>
+        </Button>
         {booth.output && <>
-          <div className="save-actions">
-            {booth.output.shareAvailable && <button className="button primary share-action" type="button" onClick={() => void share()}><Share2 size={17} aria-hidden /> Share to Instagram &amp; more</button>}
-            <a className="button secondary" href={booth.output.url} download={booth.output.file.name}
-              onClick={() => { telemetry.track("download_requested"); setDownloadedUrl(booth.output?.url); }}><Download size={18} aria-hidden /> Download photo strip</a>
-          </div>
+          <Reveal className="save-actions flex-col">
+            {booth.output.shareAvailable && <Button size="lg" onClick={() => void share()}><Share2 data-icon="inline-start" aria-hidden /> Share to Instagram &amp; more</Button>}
+            <a className={cn(buttonVariants({ variant: "outline", size: "lg" }))} href={booth.output.url} download={booth.output.file.name}
+              onClick={() => { telemetry.track("download_requested"); setDownloadedUrl(booth.output?.url); }}><Download data-icon="inline-start" aria-hidden /> Download photo strip</a>
+          </Reveal>
           {!booth.output.shareAvailable && <p className="save-note">To post on Instagram, download the strip and upload it from the app. On most phones you can share it directly from here.</p>}
           {downloadedUrl === booth.output.url && <p className="save-note" role="status">If your browser opens the image, use its menu to save it.</p>}
-          {campaign?.cta && <a className="text-link campaign-cta" href={campaign.cta.url} target="_blank" rel="noopener noreferrer" onClick={() => telemetry.track("cta_clicked")}>{campaign.cta.label}</a>}
+          {campaign?.cta && <a className={cn(buttonVariants({ variant: "link" }))} href={campaign.cta.url} target="_blank" rel="noopener noreferrer" onClick={() => telemetry.track("cta_clicked")}>{campaign.cta.label}</a>}
         </>}
-      </section>
+      </CardContent></Card></Reveal></section>
     </div>
 
     <div role="status">{added && <span className="toast" key={booth.message}><CheckIcon />{booth.message}</span>}</div>
 
     {vertical && designing && <StoryDesigner frame={frame} photos={booth.session.photos} story={story} change={changeStory} close={() => setDesigning(false)} />}
 
-    {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={openModal}
-      onClose={() => { setFullscreen(false); setEditing(false); }}>
-      <button type="button" className="button secondary icon-button strip-full-close" aria-label="Exit full screen" onClick={() => { setFullscreen(false); setEditing(false); }}><X size={20} aria-hidden /></button>
-      <StripViewer><StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></StripViewer>
-      <p className="strip-full-hint">Scroll or pinch to zoom. Drag to move.</p>
-      {editPanel}
-    </dialog> : editPanel}
+    <Dialog open={fullscreen} onOpenChange={(open) => { if (!open) closeFullscreen(); }} disablePointerDismissal>
+      <DialogContent showCloseButton={false} className="strip-full top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-black/85 px-0 pt-15 pb-2 text-zinc-100 ring-0 sm:max-w-none">
+        <DialogTitle className="sr-only">Full screen strip</DialogTitle>
+        <DialogClose render={<Button variant="secondary" size="icon" className="absolute top-3 right-3" aria-label="Exit full screen" />}><X aria-hidden /></DialogClose>
+        <StripViewer><StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></StripViewer>
+        <p className="strip-full-hint">Scroll or pinch to zoom. Drag to move.</p>
+        {fullscreen && editPanel}
+      </DialogContent>
+    </Dialog>
+    {!fullscreen && editPanel}
   </div>;
 }
