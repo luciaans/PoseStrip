@@ -8,7 +8,7 @@ import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2,
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, photoPlacement, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
-import { useBooth } from "./use-booth";
+import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
 const subscribeToHostname = () => () => {};
@@ -82,22 +82,47 @@ function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
   return <canvas ref={ref} width={48} height={48} aria-hidden />;
 }
 
-function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; update: (edit: Partial<Edit>) => void }) {
+function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; update: (change: EditChange) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const last = useRef<{ x: number; y: number }>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const clampZoom = (zoom: number) => Math.max(1, Math.min(3, zoom));
+  const release = (event: PointerEvent<HTMLCanvasElement>) => { pointers.current.delete(event.pointerId); };
+
+  // React registers wheel listeners as passive, which cannot stop the page from scrolling.
+  useEffect(() => {
+    const target = ref.current;
+    if (!target) return;
+    function wheel(event: WheelEvent) {
+      event.preventDefault();
+      update((edit) => ({ zoom: clampZoom(edit.zoom * Math.exp(-event.deltaY * .0015)) }));
+    }
+    target.addEventListener("wheel", wheel, { passive: false });
+    return () => target.removeEventListener("wheel", wheel);
+  }, [update]);
 
   function drag(event: PointerEvent<HTMLCanvasElement>) {
-    if (!last.current) return;
+    const previous = pointers.current.get(event.pointerId);
+    if (!previous) return;
+    const point = { x: event.clientX, y: event.clientY };
+    pointers.current.set(event.pointerId, point);
+    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {
+      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+      if (before) update((edit) => ({ zoom: clampZoom(edit.zoom * Math.hypot(point.x - other.x, point.y - other.y) / before) }));
+      return;
+    }
     const target = event.currentTarget;
     const box = target.getBoundingClientRect();
     // object-fit: contain can letterbox the canvas, so the larger ratio is the real scale.
     const scale = Math.max(target.width / box.width, target.height / box.height);
-    const dx = (event.clientX - last.current.x) * scale * (photo.edit.mirror ? -1 : 1);
-    const dy = (event.clientY - last.current.y) * scale;
-    last.current = { x: event.clientX, y: event.clientY };
-    const { w, h } = photoPlacement(photo.canvas.width, photo.canvas.height, target.width, target.height, photo.edit);
+    const dx = (point.x - previous.x) * scale;
+    const dy = (point.y - previous.y) * scale;
     const move = (value: number, delta: number, slack: number) => slack < 1 ? value : Math.max(-1, Math.min(1, value + delta / (slack / 2)));
-    update({ x: move(photo.edit.x, dx, Math.abs(target.width - w)), y: move(photo.edit.y, dy, Math.abs(target.height - h)) });
+    const { width, height } = target;
+    update((edit) => {
+      const { w, h } = photoPlacement(photo.canvas.width, photo.canvas.height, width, height, edit);
+      return { x: move(edit.x, edit.mirror ? -dx : dx, Math.abs(width - w)), y: move(edit.y, dy, Math.abs(height - h)) };
+    });
   }
 
   useEffect(() => {
@@ -114,9 +139,9 @@ function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; 
     });
     return () => cancelAnimationFrame(frameId);
   }, [photo, aspect]);
-  return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview. Drag to move the photo."
-    onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = { x: e.clientX, y: e.clientY }; }}
-    onPointerMove={drag} onPointerUp={() => { last.current = null; }} onPointerCancel={() => { last.current = null; }} />;
+  return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview. Drag to move, pinch or scroll to zoom."
+    onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); }}
+    onPointerMove={drag} onPointerUp={release} onPointerCancel={release} />;
 }
 
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
@@ -283,7 +308,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
         <PhotoEditor edit={selected.edit} update={booth.edit} />
       </div>
-      <p className="status-message">Drag the photo to move it. Zoom in for more room.</p>
+      <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
       <button type="button" className="button quiet" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
     </div>}
   </div>;

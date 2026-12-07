@@ -45,7 +45,7 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   await expect(page.getByText("1 photo added.")).toBeVisible();
   await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByLabel("Mirror photo").check();
-  await page.getByLabel("Zoom").fill("2");
+  await page.getByRole("slider", { name: "Zoom" }).fill("2");
   const box = (await page.getByRole("img", { name: /Edited photo preview/ }).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -54,7 +54,7 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   // Mirrored photo: dragging right must lower the stored horizontal offset.
   expect(Number(await page.getByLabel("Move horizontally").inputValue())).toBeLessThan(0);
   await page.getByLabel("Move horizontally").fill("0");
-  await page.getByLabel("Zoom").fill("1");
+  await page.getByRole("slider", { name: "Zoom" }).fill("1");
   await page.getByRole("button", { name: "Close editor" }).click();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
@@ -314,4 +314,26 @@ test("switching frames keeps photos, including ones a smaller layout hides", asy
   await expect(page.getByRole("link", { name: "Download photo strip" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Photo 3, empty" })).toBeVisible();
+});
+
+test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, context }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
+  const zoom = page.getByRole("slider", { name: "Zoom" });
+  const preview = page.getByRole("img", { name: /Edited photo preview/ });
+  await preview.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.2);
+  await zoom.fill("1");
+
+  const box = (await preview.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const middle = box.x + box.width / 2;
+  const fingers = (spread: number) => [{ x: middle - spread, y, id: 1 }, { x: middle + spread, y, id: 2 }];
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(20) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(40) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.5);
 });

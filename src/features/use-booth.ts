@@ -16,12 +16,15 @@ type Activity =
 // The session always holds the largest layout, so switching frames never drops a photo.
 const maxSlots = 4;
 
+// A function change reads the newest edit, so gesture events that arrive between renders still add up.
+export type EditChange = Partial<Edit> | ((edit: Edit) => Partial<Edit>);
+
 type Session = { active: number; photos: (Photo | null)[] };
 type SessionAction =
   | { type: "reset" }
   | { type: "select"; slot: number }
   | { type: "add"; slots: number; photos: { slot: number; photo: Photo }[] }
-  | { type: "edit"; change: Partial<Edit> }
+  | { type: "edit"; change: EditChange }
   | { type: "remove"; slot: number };
 
 function emptySession(): Session {
@@ -42,7 +45,7 @@ function reducer(state: Session, action: SessionAction): Session {
       const photo = state.photos[state.active];
       if (!photo) return state;
       const photos = [...state.photos];
-      photos[state.active] = { ...photo, edit: { ...photo.edit, ...action.change } };
+      photos[state.active] = { ...photo, edit: { ...photo.edit, ...(typeof action.change === "function" ? action.change(photo.edit) : action.change) } };
       return { ...state, photos };
     }
     case "remove": return { active: action.slot, photos: state.photos.map((photo, index) => index === action.slot ? null : photo) };
@@ -293,7 +296,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     dispatch({ type: "select", slot });
   }
 
-  function edit(change: Partial<Edit>) {
+  function edit(change: EditChange) {
     discardOutput();
     dispatch({ type: "edit", change });
   }
