@@ -191,8 +191,14 @@ html[data-theme="dark"] .fan-item .sample-frame { outline: 1px solid #ffffff26; 
 @keyframes pill-out { to { opacity: 0; visibility: hidden; } }
 .check-icon { width: 22px; height: 22px; }
 .studio .status-message:empty { min-height: 0; margin: 0; }
-.strip-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 64px 16px 24px; border: 0; background: var(--paper); color: var(--ink); }
-.strip-full[open] { display: grid; place-items: center; animation: enter .24s ease-out; }
+.strip-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 60px 0 8px; border: 0; background: #000000d9; color: #f5f5f7; }
+.strip-full::backdrop { background: transparent; }
+.strip-full[open] { display: flex; flex-direction: column; animation: enter .24s ease-out; }
+.strip-full .edit-float { color: var(--ink); }
+.strip-view { flex: 1; min-height: 0; display: flex; overflow: auto; padding: 0 16px; cursor: grab; touch-action: none; user-select: none; scrollbar-width: none; }
+.strip-view:active { cursor: grabbing; }
+.strip-view .preview-sheet { flex: none; max-width: none; margin: auto; }
+.strip-full-hint { padding-top: 8px; text-align: center; color: #d4d4d8; font-size: .82rem; }
 .strip-full-close { position: absolute; top: 12px; right: 12px; }
 .strip-slot { position: absolute; padding: 0; border: 2px solid transparent; background: transparent; }
 /* Always visible, so touch users can tell a photo is editable. */

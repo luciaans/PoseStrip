@@ -343,6 +343,18 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "View strip full screen" }).click();
   const full = page.getByRole("dialog", { name: "Full screen strip" });
+  const strip = full.getByRole("img", { name: /strip with/ });
+  const before = (await strip.boundingBox())!;
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(async () => (await strip.boundingBox())!.height).toBeGreaterThan(before.height * 1.5);
+  const zoomed = (await strip.boundingBox())!.y;
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 120, { steps: 6 });
+  await page.mouse.up();
+  expect((await strip.boundingBox())!.y).toBeGreaterThan(zoomed);
+  // A drag that starts on a photo must not open the editor.
+  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
   await full.getByRole("button", { name: "Edit photo 1" }).click();
   await full.getByLabel("Mirror photo").check();
   await page.keyboard.press("Escape");

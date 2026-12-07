@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Camera, CameraOff, ChevronDown, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
@@ -50,7 +50,7 @@ function StripPreview({ frame, photos, disabled, onEdit, large = false }: { fram
         if (!active) return;
         frameId = requestAnimationFrame(() => {
           try {
-            renderStrip(target, frame, photos, (large ? 1600 : 480) / Math.max(frame.canvas.width, frame.canvas.height), assets);
+            renderStrip(target, frame, photos, (large ? 2400 : 480) / Math.max(frame.canvas.width, frame.canvas.height), assets);
             setFailed(false);
           } catch {
             setFailed(true);
@@ -59,13 +59,70 @@ function StripPreview({ frame, photos, disabled, onEdit, large = false }: { fram
       });
     return () => { active = false; cancelAnimationFrame(frameId); releaseCanvas(target); };
   }, [frame, photos, large]);
-  return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: large ? `min(100%, calc((100dvh - 88px) * ${frame.canvas.width / frame.canvas.height}))` : Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
+  return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: large ? `calc(min(100vw - 32px, (100dvh - 120px) * ${frame.canvas.width / frame.canvas.height}) * var(--zoom, 1))` : Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
     <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
     {failed && <p role="status">Preview unavailable. You can still try exporting.</p>}
     {frame.slots.map((slot, index) => photos[index] && <button key={index} type="button" className="strip-slot" disabled={disabled}
       aria-label={`Edit photo ${index + 1}`} onClick={() => onEdit(index)}
       style={{ left: `${slot.x * 100}%`, top: `${slot.y * 100}%`, width: `${slot.w * 100}%`, height: `${slot.h * 100}%` }} />)}
   </div>;
+}
+
+// Zoom is a CSS variable set directly, so the scroll position can be corrected in the same event.
+function StripViewer({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const zoom = useRef(1);
+  const pointers = useRef(new Map<number, { x: number; y: number; moved: boolean }>());
+
+  const zoomBy = useCallback((factor: number, clientX: number, clientY: number) => {
+    const view = ref.current;
+    if (!view) return;
+    const next = Math.max(1, Math.min(4, zoom.current * factor));
+    const ratio = next / zoom.current;
+    const box = view.getBoundingClientRect();
+    const x = clientX - box.left;
+    const y = clientY - box.top;
+    const left = (view.scrollLeft + x) * ratio - x;
+    const top = (view.scrollTop + y) * ratio - y;
+    zoom.current = next;
+    view.style.setProperty("--zoom", String(next));
+    view.scrollTo(left, top);
+  }, []);
+
+  useEffect(() => {
+    const view = ref.current;
+    if (!view) return;
+    function wheel(event: WheelEvent) {
+      event.preventDefault();
+      zoomBy(Math.exp(-event.deltaY * .0015), event.clientX, event.clientY);
+    }
+    view.addEventListener("wheel", wheel, { passive: false });
+    return () => view.removeEventListener("wheel", wheel);
+  }, [zoomBy]);
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const previous = pointers.current.get(event.pointerId);
+    if (!previous) return;
+    const dx = event.clientX - previous.x;
+    const dy = event.clientY - previous.y;
+    // Capture only once it is clearly a drag, so a plain tap still reaches the photo button.
+    if (!previous.moved && Math.hypot(dx, dy) < 6) return;
+    if (!previous.moved) event.currentTarget.setPointerCapture(event.pointerId);
+    const point = { x: event.clientX, y: event.clientY, moved: true };
+    pointers.current.set(event.pointerId, point);
+    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+    if (!other) {
+      event.currentTarget.scrollBy(-dx, -dy);
+      return;
+    }
+    const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+    if (before) zoomBy(Math.hypot(point.x - other.x, point.y - other.y) / before, (point.x + other.x) / 2, (point.y + other.y) / 2);
+  }
+
+  const release = (event: PointerEvent<HTMLDivElement>) => { pointers.current.delete(event.pointerId); };
+
+  return <div ref={ref} className="strip-view" onPointerMove={move} onPointerUp={release} onPointerCancel={release}
+    onPointerDown={(e) => { pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false }); }}>{children}</div>;
 }
 
 function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
@@ -338,7 +395,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
       onClose={() => { setFullscreen(false); setEditing(false); }}>
       <button type="button" className="button secondary icon-button strip-full-close" aria-label="Exit full screen" onClick={() => { setFullscreen(false); setEditing(false); }}><X size={20} aria-hidden /></button>
-      <StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} />
+      <StripViewer><StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></StripViewer>
+      <p className="strip-full-hint">Scroll or pinch to zoom. Drag to move.</p>
       {editPanel}
     </dialog> : editPanel}
   </div>;
