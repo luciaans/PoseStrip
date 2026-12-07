@@ -43,7 +43,9 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
   await expect(page.getByText("1 photo added.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByLabel("Mirror photo").check();
+  await page.getByRole("button", { name: "Close editor" }).click();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download photo strip" }).click();
@@ -118,8 +120,11 @@ test("retries camera selection when devices lack facing-mode metadata", async ({
 test("changing export options revokes old strips and Sepia preserves white margins", async ({ page }) => {
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
   await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const create = page.getByRole("button", { name: "Create photo strip" });
   const download = page.getByRole("link", { name: "Download photo strip" });
   await create.click();

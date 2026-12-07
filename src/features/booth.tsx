@@ -4,10 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera } from "lucide-react";
+import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
-import { loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import { drawPhoto, loadFrameAssets, releaseCanvas,renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
 import { useBooth } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -35,7 +35,7 @@ function BoothSelection({ requested, campaign }: { requested: string | null; cam
   return <Booth key={frame.id} frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
 }
 
-function StripPreview({ frame, photos }: { frame: Frame; photos: (Photo | null)[] }) {
+function StripPreview({ frame, photos, disabled, onEdit }: { frame: Frame; photos: (Photo | null)[]; disabled: boolean; onEdit: (index: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -61,6 +61,9 @@ function StripPreview({ frame, photos }: { frame: Frame; photos: (Photo | null)[
   return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
     <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
     {failed && <p role="status">Preview unavailable. You can still try exporting.</p>}
+    {frame.slots.map((slot, index) => photos[index] && <button key={index} type="button" className="strip-slot" disabled={disabled}
+      aria-label={`Edit photo ${index + 1}`} onClick={() => onEdit(index)}
+      style={{ left: `${slot.x * 100}%`, top: `${slot.y * 100}%`, width: `${slot.w * 100}%`, height: `${slot.h * 100}%` }} />)}
   </div>;
 }
 
@@ -77,6 +80,25 @@ function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
     ctx.drawImage(canvas, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 48, 48);
   }, [canvas]);
   return <canvas ref={ref} width={48} height={48} aria-hidden />;
+}
+
+function EditPreview({ photo, aspect }: { photo: Photo; aspect: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const frameId = requestAnimationFrame(() => {
+      const target = ref.current;
+      if (!target) return;
+      target.width = 480;
+      target.height = Math.round(480 / aspect);
+      const ctx = target.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, target.width, target.height);
+      drawPhoto(ctx, photo, 0, 0, target.width, target.height);
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [photo, aspect]);
+  return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview" />;
 }
 
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
@@ -113,6 +135,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [smaller, setSmaller] = useState(false);
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
   const [flashing, setFlashing] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (!/^Photo \d+ captured\.$/.test(booth.message)) return;
@@ -121,7 +144,13 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     return () => { cancelAnimationFrame(start); clearTimeout(timer); };
   }, [booth.message]);
 
-  function openCamera() { telemetry.start(); void booth.startCamera(); }
+  function openCamera() { setEditing(false); telemetry.start(); void booth.startCamera(); }
+
+  function editPhoto(index: number) {
+    if (cameraOpen) booth.stop();
+    booth.select(index);
+    setEditing(Boolean(booth.session.photos[index]));
+  }
 
   async function share() {
     if (!booth.output) return;
@@ -139,7 +168,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
-      <button className="button secondary" type="button" onClick={() => { booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); }}><RotateCcw size={16} aria-hidden /> Start over</button>
+      <button className="button secondary" type="button" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); }}><RotateCcw size={16} aria-hidden /> Start over</button>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">
@@ -173,9 +202,9 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
           className="slot-button" type="button" key={index} disabled={busy}
           aria-label={`Photo ${index + 1}, ${photo ? "filled" : "empty"}`} aria-pressed={booth.session.active === index}
-          onClick={() => booth.select(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
+          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
         <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
-          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { telemetry.start(); void booth.upload(files); } }} />
+          onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { setEditing(false); telemetry.start(); void booth.upload(files); } }} />
         <div className="booth-actions">
           {phase === "countdown" ? <button type="button" className="button primary" onClick={booth.cancelCountdown}>Cancel countdown</button> :
             cameraOpen ? <button type="button" className="button primary" disabled={!booth.ready} onClick={booth.capture}><Camera size={18} aria-hidden /> {selected ? "Retake photo" : "Take photo"}</button> :
@@ -190,10 +219,6 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
           </button>}
         </div>
         <p className="status-message" role="status">{booth.message}</p>
-        {selected && !cameraOpen && !busy && <div className="edit-section">
-          <div className="studio-title"><h3>Edit photo {booth.session.active + 1}</h3><button type="button" className="button quiet" onClick={booth.remove}>Remove photo</button></div>
-          <PhotoEditor edit={selected.edit} update={booth.edit} />
-        </div>}
       </section>
 
       <section className="print-panel" aria-labelledby="print-heading">
@@ -201,7 +226,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={completed > 0 || phase !== "idle"}
           onChange={(e) => { const next = frameById(e.target.value); if (next) selectFrame(next); }}>
           {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
-        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} /></div>
+        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></div>
+        {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         <div className="output-settings">
           <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => {
             booth.discardOutput();
@@ -227,5 +253,18 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         </>}
       </section>
     </div>
+
+    {editing && selected && !cameraOpen && !busy && <div className="edit-float" role="dialog" aria-labelledby="edit-heading"
+      onKeyDown={(e) => { if (e.key === "Escape") setEditing(false); }}>
+      <div className="studio-title">
+        <h3 id="edit-heading">Edit photo {booth.session.active + 1}</h3>
+        <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
+      </div>
+      <div className="editor-layout">
+        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} />
+        <PhotoEditor edit={selected.edit} update={booth.edit} />
+      </div>
+      <button type="button" className="button quiet" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
+    </div>}
   </div>;
 }

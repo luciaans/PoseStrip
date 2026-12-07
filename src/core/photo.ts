@@ -128,7 +128,7 @@ function applyFilter(ctx: CanvasRenderingContext2D, width: number, height: numbe
   ctx.putImageData(pixels, 0, 0);
 }
 
-function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, top: number, width: number, height: number) {
+export function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, top: number, width: number, height: number) {
   const { canvas, edit } = photo;
   const { x, y, w, h } = photoPlacement(canvas.width, canvas.height, width, height, edit);
   // Filter the photo on a transparent layer before compositing it onto the slot.
