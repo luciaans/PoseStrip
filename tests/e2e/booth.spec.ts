@@ -43,7 +43,19 @@ test("uploads remain local and PNG export matches geometry, mirror and color", a
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
   await expect(page.getByText("1 photo added.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByLabel("Mirror photo").check();
+  await page.getByRole("slider", { name: "Zoom" }).fill("2");
+  const box = (await page.getByRole("img", { name: /Edited photo preview/ }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2);
+  await page.mouse.up();
+  // Mirrored photo: dragging right must lower the stored horizontal offset.
+  expect(Number(await page.getByLabel("Move horizontally").inputValue())).toBeLessThan(0);
+  await page.getByLabel("Move horizontally").fill("0");
+  await page.getByRole("slider", { name: "Zoom" }).fill("1");
+  await page.getByRole("button", { name: "Close editor" }).click();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download photo strip" }).click();
@@ -118,8 +130,11 @@ test("retries camera selection when devices lack facing-mode metadata", async ({
 test("changing export options revokes old strips and Sepia preserves white margins", async ({ page }) => {
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
   await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
   await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const create = page.getByRole("button", { name: "Create photo strip" });
   const download = page.getByRole("link", { name: "Download photo strip" });
   await create.click();
@@ -280,4 +295,85 @@ test("normalizes a rotated JPEG exactly once and preserves other slots during re
       .map(([x, y]) => { const [r, , b] = context.getImageData(x, y, 1, 1).data; return r > b ? "red" : "blue"; });
   }, await link.getAttribute("href"));
   expect(colors).toEqual(["red", "blue", "red", "blue", "red", "blue"]);
+});
+
+test("switching frames keeps photos, including ones a smaller layout hides", async ({ page }) => {
+  await page.goto("/booth/?frame=after-hours");
+  const photo = await syntheticPhoto(page);
+  await page.locator('input[type="file"]').setInputFiles(photo);
+  await expect(page.getByText("1 photo added.")).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(photo);
+  await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
+  const frame = page.getByRole("combobox", { name: "Frame", exact: true });
+  await frame.selectOption("instant-classic");
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
+  await expect(page.getByText("1 more photo is kept.")).toBeVisible();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  await expect(page.getByRole("link", { name: "Download photo strip" })).toBeVisible();
+  await frame.selectOption("cherry-pop");
+  await expect(page.getByRole("link", { name: "Download photo strip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo 3, empty" })).toBeVisible();
+});
+
+test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, context }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Edit photo 1" }).click();
+  const zoom = page.getByRole("slider", { name: "Zoom" });
+  const preview = page.getByRole("img", { name: /Edited photo preview/ });
+  await preview.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.2);
+  await zoom.fill("1");
+
+  const box = (await preview.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const middle = box.x + box.width / 2;
+  const fingers = (spread: number) => [{ x: middle - spread, y, id: 1 }, { x: middle + spread, y, id: 2 }];
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(20) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(40) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.5);
+});
+
+test("full screen strip edits photos and Escape closes the editor before the view", async ({ page }) => {
+  await page.goto("/booth/?frame=after-hours");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Zoom: view strip full screen" }).click();
+  const full = page.getByRole("dialog", { name: "Full screen strip" });
+  const strip = full.getByRole("img", { name: /strip with/ });
+  const before = (await strip.boundingBox())!;
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(async () => (await strip.boundingBox())!.height).toBeGreaterThan(before.height * 1.5);
+  const zoomed = (await strip.boundingBox())!.y;
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2 + 120, { steps: 6 });
+  await page.mouse.up();
+  expect((await strip.boundingBox())!.y).toBeGreaterThan(zoomed);
+  // A drag that starts on a photo must not open the editor.
+  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
+  await full.getByRole("button", { name: "Edit photo 1" }).click();
+  await full.getByLabel("Mirror photo").check();
+  // The page behind a popup must not scroll.
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
+  await page.keyboard.press("Escape");
+  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
+  await expect(full).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(full).toHaveCount(0);
+});
+
+test("share hands the finished strip to the system share sheet", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async (data) => { Object.assign(window, { shared: data?.files?.map((file) => file.name) }); };
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  await page.getByRole("button", { name: "Share to Instagram & more" }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { shared?: string[] }).shared)).toEqual(["posestrip-instant-classic.png"]);
 });
