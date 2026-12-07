@@ -341,7 +341,7 @@ test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, 
 test("full screen strip edits photos and Escape closes the editor before the view", async ({ page }) => {
   await page.goto("/booth/?frame=after-hours");
   await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
-  await page.getByRole("button", { name: "View strip full screen" }).click();
+  await page.getByRole("button", { name: "Zoom: view strip full screen" }).click();
   const full = page.getByRole("dialog", { name: "Full screen strip" });
   const strip = full.getByRole("img", { name: /strip with/ });
   const before = (await strip.boundingBox())!;

@@ -359,11 +359,13 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       </section>
 
       <section className="print-panel" aria-labelledby="print-heading">
-        <div className="studio-title"><h2 id="print-heading">Your strip</h2><button type="button" className="button secondary icon-button" aria-label="View strip full screen" title="Full screen" onClick={() => setFullscreen(true)}><Maximize2 size={18} aria-hidden /></button></div>
+        <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
         <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={busy}
           onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(next.slots.length); selectFrame(next); } }}>
           {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
-        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></div>
+        <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} />
+          <button type="button" className="button secondary strip-zoom" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 size={14} aria-hidden /> Zoom</button>
+        </div>
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
         <div className="output-settings">

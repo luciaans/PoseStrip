@@ -242,6 +242,8 @@ select { appearance: auto; min-height: 44px; padding: 5px 10px; border: 2px soli
 .preview-sheet canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 .preview-sheet p { padding: 6px; z-index: 1; position: absolute; inset: 0; background: var(--surface); }
 .output-settings { margin-block: 12px; }
+.strip-stage { position: relative; padding-bottom: 52px; }
+.strip-zoom { position: absolute; right: 8px; bottom: 8px; min-height: 34px; padding: 4px 10px; gap: 6px; font-size: .8rem; }
 .print-action { width: 100%; }
 .consent-line { margin-bottom: 14px; }
 .consent-line a { color: var(--hot); text-decoration: underline; }
