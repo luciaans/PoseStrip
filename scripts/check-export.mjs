@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { extname, join, relative, sep } from "node:path";
 
 const root = "out";
-const allowedPages = new Set(["booth", "demo-qr", "frames", "privacy", "terms", "_not-found"]);
+const allowedPages = new Set(["booth", "business", "demo-qr", "frames", "privacy", "terms", "_not-found"]);
 const texts = new Set([".html", ".txt", ".js", ".css", ".json"]);
 const blocked = [
   /SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEYS|DB_URL)/,

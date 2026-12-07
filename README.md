@@ -1,18 +1,37 @@
+<div align="center">
+
+<img src="public/brands/posestrip/icon-v5.png" alt="PoseStrip logo" width="104" />
+
 # PoseStrip
 
-<img src="public/brands/posestrip/logo-v1.png" alt="PoseStrip wordmark beside two overlapping photo strips" width="326" />
+**Snap. Strip. Print.**
 
-A free browser photo booth for turning camera shots or gallery photos into printable photo strips. Photos are processed on your device.
+Make photobooth strips and Instagram Stories right in your browser. Photos stay on your device; optional event analytics are opt-in.
 
-[Quick start](#quick-start) · [Testing](#testing) · [Configuration](#configuration) · [Contributing](#contributing)
+<p>
+  <img src="https://img.shields.io/badge/PHOTOS-ON--DEVICE-52525b?style=for-the-badge&labelColor=18181b" alt="Photos stay on-device; event analytics are opt-in" />
+  <img src="https://img.shields.io/badge/FRAMES-9%20DESIGNS%20%C2%B7%204%20LAYOUTS-52525b?style=for-the-badge&labelColor=18181b" alt="Frames: 9 Designs, 4 Layouts" />
+  <img src="https://img.shields.io/badge/EXPORT-PNG%20%C2%B7%20JPEG%20%C2%B7%20IG%20STORY-52525b?style=for-the-badge&labelColor=18181b" alt="Export: PNG, JPEG, IG Story" />
+</p>
+<p>
+  <img src="https://img.shields.io/badge/STACK-NEXT.JS%2016%20%C2%B7%20REACT%2019-52525b?style=for-the-badge&labelColor=18181b" alt="Stack: Next.js 16, React 19" />
+  <img src="https://img.shields.io/badge/THEME-LIGHT%20%26%20DARK-52525b?style=for-the-badge&labelColor=18181b" alt="Theme: Light & Dark" />
+</p>
+
+[Features](#features) · [Quick start](#quick-start) · [Testing](#testing) · [Configuration](#configuration) · [Contributing](#contributing)
+
+</div>
+
+---
 
 ## Features
 
-- Capture photos with a countdown or upload JPG and PNG files from your gallery.
-- Choose from eight original frames across four layouts.
-- Crop, zoom, mirror, and apply filters to individual photos.
-- Download a PNG or JPEG, or use your device’s share sheet where supported.
-- Try a themed booth and its QR code with the included demo event.
+- **Camera & gallery capture:** Shoot with a customizable countdown timer (`3s` / `5s` / `10s`) or upload JPG and PNG files from your device.
+- **9 original frames across 4 layouts:** Choose from `4-cut`, `3-cut`, `2×2`, and `Polaroid` strips—including sticker-decorated frames.
+- **Floating photo editor:** Tap any slot right on the strip preview to drag, crop, zoom, mirror, and apply `Original`, `Mono`, `Sepia`, `Warm Film`, or `Cool Fade` filters.
+- **Full-screen zoom & IG Story export:** Inspect your strip full-screen, download high-resolution PNG or JPEG files, or style a 9:16 Instagram Story card.
+- **Light & Dark mode:** Seamless editorial theme with frosted-glass sticky navigation.
+- **Event & QR booths:** Dedicated [Business](src/app/business/page.tsx) overview and a local [Demo QR](src/app/demo-qr/page.tsx) experience for branded pop-ups and events.
 
 ## Quick start
 
@@ -23,15 +42,15 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The default setup needs no credentials or environment file. Camera access requires localhost or HTTPS.
+Open [localhost:3000](http://localhost:3000). The default setup needs no credentials or environment file. Camera access requires `localhost` or `HTTPS`.
 
 ## Testing
 
 ### Try the booth manually
 
 1. Select **Start photo booth**, choose a frame, and open the camera. Allow camera access and fill each slot.
-2. Edit a photo, select **Create photo strip**, then download and open the result.
-3. Block camera access in browser settings and repeat the flow with **Upload photos**. Try a JPG and a PNG.
+2. Tap a photo on the strip preview to edit, select **Create photo strip**, then download or style an **IG Story**.
+3. Block camera access in browser settings and repeat the flow with **Upload photos** (try both JPG and PNG).
 4. Open the [local QR demo](http://localhost:3000/demo-qr/) and select **Open demo booth**. To scan the QR from another device, use an HTTPS preview that the device can reach.
 
 ### Run the checks
@@ -46,7 +65,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-Playwright serves the static build and uses a simulated camera. Use the manual checklist to verify your laptop’s camera.
+Playwright serves the static build and uses a simulated camera. Use the manual checklist to verify your device's camera.
 
 After the build and export audit pass, run `pnpm preview` and open [127.0.0.1:4173](http://127.0.0.1:4173) to try the static export. The preview server serves files from `out/`.
 
@@ -60,14 +79,14 @@ For an approved hosted event pilot, copy [`.env.example`](.env.example) to a loc
 | `NEXT_PUBLIC_SITE_ORIGIN` | Empty | Set the canonical HTTPS origin for stable event QR codes. An empty value uses the current origin. |
 | `NEXT_PUBLIC_TELEMETRY_URL` | Empty | Set the approved HTTPS collector URL ending in `/functions/v1/telemetry` to offer opt-in event statistics. An empty value keeps statistics disabled. |
 
-Git ignores `.env.local`. Values prefixed with `NEXT_PUBLIC_` are visible in the browser. Store credentials in your provider’s server-side configuration or secret store. Supabase supplies the Edge Function’s server credentials. Restart the dev server or rebuild after changing public configuration.
+Git ignores `.env.local`. Values prefixed with `NEXT_PUBLIC_` are visible in the browser. Store credentials in your provider's server-side configuration or secret store. Supabase supplies the Edge Function's server credentials. Restart the dev server or rebuild after changing public configuration.
 
 ## Contributing
 
 For a bug report, include the browser and OS versions, steps to reproduce, and the expected result. Use synthetic images for examples. Before opening a pull request, run the checks above and note any steps you had to verify manually.
 
-## Assets and license
+## Assets & credits
 
-Brand artwork is available as a [full logo](public/brands/posestrip/logo-v1.png) and an [app icon](public/brands/posestrip/icon-v1.png).
+Built by [Lucians K.](https://github.com/luciaans), [Adibayu L.](https://github.com/Adibayuluthfiansyah) & [Awe](https://github.com/aw4e).
 
-The landing page uses generated sample photos. The eight original frames are drawn in the browser. A repository license is pending.
+Brand artwork is available in [`public/brands/posestrip/`](public/brands/posestrip/). The landing page uses generated sample photos. A repository license is pending.
