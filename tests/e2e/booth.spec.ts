@@ -1,0 +1,283 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+async function syntheticPhoto(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = "#0000ff";
+    ctx.fillRect(100, 0, 100, 100);
+    return canvas.toDataURL().split(",")[1];
+  });
+  return { name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
+}
+
+test("landing and directory work at 320px and reach the selected frame", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const response = await page.goto("/");
+  expect(response?.headers()["permissions-policy"]).toBe("camera=(self), microphone=(), geolocation=()");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start photo booth" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("link", { name: "Browse frames" }).click();
+  await page.getByRole("link", { name: /Instant Classic/ }).click();
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+});
+
+test("uploads remain local and PNG export matches geometry, mirror and color", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (["http:", "https:"].includes(url.protocol)
+      && (url.origin !== "http://127.0.0.1:4173" || !["GET", "HEAD"].includes(req.method()) || req.postData())) {
+      writes.push(`${req.method()} ${url.pathname}`);
+    }
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await expect(page.getByText("1 photo added.")).toBeVisible();
+  await page.getByLabel("Mirror photo").check();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download photo strip" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("posestrip-instant-classic.png");
+  const buffer = await readFile((await file.path())!);
+  expect(buffer.readUInt32BE(16)).toBe(1400);
+  expect(buffer.readUInt32BE(20)).toBe(1650);
+  const pixels = await page.evaluate(async (base64) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    return [[0, 0], [250, 400], [1100, 400]].map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
+  }, buffer.toString("base64"));
+  expect(pixels).toEqual([[251, 240, 223, 255], [0, 0, 255, 255], [255, 0, 0, 255]]);
+  expect(writes).toEqual([]);
+});
+
+test("recovers from denied camera and corrupt input without losing the selected frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("permission", "NotAllowedError"));
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await expect(page.getByText(/Camera access was blocked/)).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("broken") });
+  await expect(page.getByText(/Choose a valid JPG or PNG/)).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("combobox", { name: "Format", exact: true }).selectOption("image/jpeg");
+  await page.getByLabel("Smaller file").check();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download photo strip" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("posestrip-instant-classic.jpg");
+  const bytes = await readFile((await file.path())!);
+  expect(bytes.readUInt16BE()).toBe(0xffd8);
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.getByRole("button", { name: "Photo 1, empty" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+});
+
+test("retries camera selection when devices lack facing-mode metadata", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    const getUserMedia = devices.getUserMedia.bind(devices);
+    const requests: MediaStreamConstraints[] = [];
+    Object.assign(window, { cameraRequests: requests });
+    devices.enumerateDevices = async () => [{ kind: "videoinput" }, { kind: "videoinput" }] as MediaDeviceInfo[];
+    devices.getUserMedia = async (constraints = {}) => {
+      requests.push(constraints);
+      const mode = typeof constraints.video === "object" ? constraints.video.facingMode : undefined;
+      if (typeof mode === "object" && "exact" in mode) throw new DOMException("No matching camera", "OverconstrainedError");
+      return getUserMedia(constraints);
+    };
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled();
+  const requests = await page.evaluate(() => (window as Window & { cameraRequests?: MediaStreamConstraints[] }).cameraRequests);
+  expect(requests).toEqual([
+    expect.objectContaining({ audio: false, video: expect.objectContaining({ facingMode: { exact: "user" } }) }),
+    expect.objectContaining({ audio: false, video: expect.objectContaining({ facingMode: { ideal: "user" } }) }),
+  ]);
+});
+
+test("changing export options revokes old strips and Sepia preserves white margins", async ({ page }) => {
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
+  await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
+  const create = page.getByRole("button", { name: "Create photo strip" });
+  const download = page.getByRole("link", { name: "Download photo strip" });
+  await create.click();
+  const pngUrl = await download.getAttribute("href");
+  const pixels = await page.evaluate(async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url!)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [[700, 300], [350, 700]].map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
+  }, pngUrl);
+  expect(pixels).toEqual([[255, 255, 255, 255], [100, 89, 69, 255]]);
+
+  await page.getByRole("combobox", { name: "Format" }).selectOption("image/jpeg");
+  await expect(download).toHaveCount(0);
+  expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), pngUrl)).toBe(true);
+  await create.click();
+  await expect(download).toHaveAttribute("download", "posestrip-instant-classic.jpg");
+  const jpegUrl = await download.getAttribute("href");
+
+  await page.getByLabel("Smaller file").check();
+  await expect(download).toHaveCount(0);
+  expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), jpegUrl)).toBe(true);
+  await create.click();
+  const smallerJpeg = await page.evaluate(async (url) => {
+    const blob = await (await fetch(url!)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const result = { type: blob.type, width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return result;
+  }, await download.getAttribute("href"));
+  expect(smallerJpeg).toEqual({ type: "image/jpeg", width: 933, height: 1100 });
+});
+
+test("camera countdown, cancel, capture, and navigation stop tracks without requesting audio", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.addInitScript(() => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const probes = { tracks: [] as MediaStreamTrack[], audio: [] as unknown[] };
+    Object.assign(window, { probes });
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      probes.audio.push(constraints?.audio);
+      const stream = await original(constraints);
+      probes.tracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(page.getByRole("status", { name: "3 seconds to photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel countdown" }).click();
+  await expect(page.getByRole("button", { name: "Photo 1, empty" })).toBeVisible();
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(page.getByText("Photo 1 captured.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await expect(page.getByRole("button", { name: "Retake photo" })).toBeEnabled();
+  await page.getByRole("link", { name: "Frames", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Photo booth frames" })).toBeVisible();
+  const stopped = await page.evaluate(() => {
+    const { probes } = window as Window & { probes?: { tracks: MediaStreamTrack[]; audio: unknown[] } };
+    return probes && { states: probes.tracks.map((track) => track.readyState), audio: probes.audio };
+  });
+  expect(stopped).toEqual({ states: ["ended", "ended"], audio: [false, false] });
+});
+
+test("cancelling before a pending camera grant stops the late stream", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.addInitScript(() => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const probe = { ready: false, tracks: [] as MediaStreamTrack[], release: () => {} };
+    Object.assign(window, { probe });
+    navigator.mediaDevices.getUserMedia = (constraints) => new Promise((resolve, reject) => {
+      probe.release = () => { void original(constraints).then((stream) => {
+        probe.tracks = stream.getTracks();
+        resolve(stream);
+      }, reject); };
+      probe.ready = true;
+    });
+  });
+  await page.goto("/booth/");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await page.waitForFunction(() => (window as Window & { probe?: { ready: boolean } }).probe?.ready);
+  await page.getByRole("button", { name: "Close camera" }).click();
+  await page.evaluate(() => (window as Window & { probe?: { release: () => void } }).probe?.release());
+  await page.waitForFunction(() => (window as Window & { probe?: { tracks: MediaStreamTrack[] } }).probe?.tracks[0]?.readyState === "ended");
+  await expect(page.getByRole("button", { name: "Open camera" })).toBeEnabled();
+});
+
+test("demo QR resolves to the themed booth and an unknown slug gives a public path", async ({ page }) => {
+  await page.goto("/demo-qr/");
+  await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
+  await page.getByRole("link", { name: "Open demo booth" }).click();
+  await expect(page.getByRole("heading", { name: "PoseStrip Demo Event" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true }).locator("option")).toHaveCount(2);
+  await expect(page.getByText("Share optional event statistics")).toHaveCount(0);
+  await page.goto("/booth/?slug=missing");
+  await expect(page.getByRole("heading", { name: "Event booth unavailable" })).toBeVisible();
+  await page.getByRole("link", { name: "Open public booth" }).click();
+  await expect(page.getByRole("heading", { name: "Photo booth", exact: true })).toBeVisible();
+});
+
+test("clears exported object URLs across 20 local resets and back/forward cache navigation", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/booth/?frame=instant-classic");
+  const photo = await syntheticPhoto(page);
+  for (let i = 0; i < 20; i++) {
+    await page.locator('input[type="file"]').setInputFiles(photo);
+    await page.getByRole("button", { name: "Create photo strip" }).click();
+    const url = await page.getByRole("link", { name: "Download photo strip" }).getAttribute("href");
+    if (i === 19) await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    else await page.getByRole("button", { name: "Start over" }).click();
+    await expect(page.getByRole("button", { name: "Photo 1, empty" })).toBeVisible();
+    expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), url)).toBe(true);
+  }
+});
+
+test("normalizes a rotated JPEG exactly once and preserves other slots during replacement", async ({ page }) => {
+  await page.goto("/booth/?frame=cherry-pop");
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 60;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ff0000";
+    context.fillRect(0, 0, 60, 60);
+    context.fillStyle = "#0000ff";
+    context.fillRect(60, 0, 60, 60);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  const original = Buffer.from(base64, "base64");
+  // EXIF orientation 6 rotates the two horizontal color bands into vertical order.
+  const exif = Buffer.from("ffe100224578696600004d4d002a00000008000101120003000000010006000000000000", "hex");
+  const photo = { name: "orientation-6.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([original.subarray(0, 2), exif, original.subarray(2)]) };
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles([photo, photo, photo]);
+  await expect(page.getByText("3 photos added.")).toBeVisible();
+  await page.getByRole("button", { name: "Photo 2, filled" }).click();
+  await input.setInputFiles(await syntheticPhoto(page));
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo 3, filled" })).toBeVisible();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  const link = page.getByRole("link", { name: "Download photo strip" });
+  await expect(link).toBeVisible();
+  const colors = await page.evaluate(async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url!)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [[500, 250], [500, 715], [250, 1200], [760, 1200], [500, 1750], [500, 2180]]
+      .map(([x, y]) => { const [r, , b] = context.getImageData(x, y, 1, 1).data; return r > b ? "red" : "blue"; });
+  }, await link.getAttribute("href"));
+  expect(colors).toEqual(["red", "blue", "red", "blue", "red", "blue"]);
+});

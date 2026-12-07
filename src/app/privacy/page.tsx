@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy" };
+
+export default function PrivacyPage() {
+  return <main id="main" className="shell content-page prose">
+    <h1>Privacy</h1>
+    <h2>Your camera and photos</h2>
+    <p>PoseStrip requests camera access when you open the camera. It never requests microphone access. Captured and selected photos are processed in your browser and held in memory for the current session. Leaving the booth or starting over clears the session. Photos and completed strips are never sent to PoseStrip.</p>
+    <h2>Saving and sharing</h2>
+    <p>Downloads are saved by your browser. If you use your device’s share sheet, the app or service you choose handles the file under its own privacy policy.</p>
+    <h2>Optional event statistics</h2>
+    <p>A themed booth with statistics enabled offers a checkbox before you take or select photos. If you opt in, the booth sends a random session ID, the campaign ID, broad device type, timestamps and action or error categories. This excludes images, filenames and photo metadata. Uncheck the box to stop future events. The booth works either way.</p>
+    <h2>Website requests</h2>
+    <p>The hosting and statistics providers may process connection details such as IP address to deliver and protect the service.</p>
+  </main>;
+}

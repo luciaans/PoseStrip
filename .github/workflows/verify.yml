@@ -1,0 +1,34 @@
+name: Verify
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.8
+      - run: deno test --config supabase/functions/telemetry/deno.json supabase/functions/telemetry/handler_test.ts
+      - run: pnpm build
+      - run: pnpm check:export
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
