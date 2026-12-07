@@ -61,6 +61,3 @@ export function useDragZoom(ref: RefObject<HTMLCanvasElement | null>, photo: Pho
     onPointerCancel: release,
   };
 }
-
-// A modal dialog makes everything behind it inert, and the browser handles Escape.
-export const openModal = (dialog: HTMLDialogElement | null) => { if (dialog && !dialog.open) dialog.showModal(); };
