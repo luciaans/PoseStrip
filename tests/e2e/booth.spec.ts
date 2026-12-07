@@ -337,3 +337,18 @@ test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.5);
 });
+
+test("full screen strip edits photos and Escape closes the editor before the view", async ({ page }) => {
+  await page.goto("/booth/?frame=after-hours");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "View strip full screen" }).click();
+  const full = page.getByRole("dialog", { name: "Full screen strip" });
+  await full.getByRole("button", { name: "Edit photo 1" }).click();
+  await full.getByLabel("Mirror photo").check();
+  await page.keyboard.press("Escape");
+  await expect(full.getByLabel("Mirror photo")).toHaveCount(0);
+  await expect(full).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(full).toHaveCount(0);
+});
+

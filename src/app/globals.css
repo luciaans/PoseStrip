@@ -191,6 +191,9 @@ html[data-theme="dark"] .fan-item .sample-frame { outline: 1px solid #ffffff26; 
 @keyframes pill-out { to { opacity: 0; visibility: hidden; } }
 .check-icon { width: 22px; height: 22px; }
 .studio .status-message:empty { min-height: 0; margin: 0; }
+.strip-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 64px 16px 24px; border: 0; background: var(--paper); color: var(--ink); }
+.strip-full[open] { display: grid; place-items: center; animation: enter .24s ease-out; }
+.strip-full-close { position: absolute; top: 12px; right: 12px; }
 .strip-slot { position: absolute; padding: 0; border: 2px solid transparent; background: transparent; }
 /* Always visible, so touch users can tell a photo is editable. */
 .strip-slot::before { content: "✎"; position: absolute; right: 3px; bottom: 3px; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid #ffffff; border-radius: 50%; background: var(--hot); color: var(--on-hot); font-size: 13px; line-height: 1; }

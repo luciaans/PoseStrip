@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
-import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
+import { Camera, CameraOff, ChevronDown, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, photoPlacement, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
@@ -36,7 +36,7 @@ function BoothSelection({ requested, campaign }: { requested: string | null; cam
   return <Booth frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
 }
 
-function StripPreview({ frame, photos, disabled, onEdit }: { frame: Frame; photos: (Photo | null)[]; disabled: boolean; onEdit: (index: number) => void }) {
+function StripPreview({ frame, photos, disabled, onEdit, large = false }: { frame: Frame; photos: (Photo | null)[]; disabled: boolean; onEdit: (index: number) => void; large?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -50,7 +50,7 @@ function StripPreview({ frame, photos, disabled, onEdit }: { frame: Frame; photo
         if (!active) return;
         frameId = requestAnimationFrame(() => {
           try {
-            renderStrip(target, frame, photos, 480 / Math.max(frame.canvas.width, frame.canvas.height), assets);
+            renderStrip(target, frame, photos, (large ? 1600 : 480) / Math.max(frame.canvas.width, frame.canvas.height), assets);
             setFailed(false);
           } catch {
             setFailed(true);
@@ -58,8 +58,8 @@ function StripPreview({ frame, photos, disabled, onEdit }: { frame: Frame; photo
         });
       });
     return () => { active = false; cancelAnimationFrame(frameId); releaseCanvas(target); };
-  }, [frame, photos]);
-  return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
+  }, [frame, photos, large]);
+  return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: large ? `min(100%, calc((100dvh - 88px) * ${frame.canvas.width / frame.canvas.height}))` : Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
     <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
     {failed && <p role="status">Preview unavailable. You can still try exporting.</p>}
     {frame.slots.map((slot, index) => photos[index] && <button key={index} type="button" className="strip-slot" disabled={disabled}
@@ -198,6 +198,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   // Plain successes show as a short pill. Anything else, errors included, stays below the buttons.
   const added = /^(\d+ photos? added|Photo \d+ captured)\.$/.test(booth.message);
 
@@ -224,6 +225,20 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       if (!(error instanceof DOMException && error.name === "AbortError")) booth.setMessage("Sharing is unavailable. Use Download photo strip to save it.");
     }
   }
+
+  const editPanel = editing && selected && !cameraOpen && !busy && <div className="edit-float" role="dialog" aria-labelledby="edit-heading"
+    onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setEditing(false); } }}>
+    <div className="studio-title">
+      <h3 id="edit-heading">Edit photo {booth.session.active + 1}</h3>
+      <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
+    </div>
+    <div className="editor-layout">
+      <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
+      <PhotoEditor edit={selected.edit} update={booth.edit} />
+    </div>
+    <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
+    <button type="button" className="button secondary remove-photo" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
+  </div>;
 
   return <div style={campaign ? { "--campaign-color": campaign.brand.primaryColor } as CSSProperties : undefined}>
     <div className="booth-heading">
@@ -287,7 +302,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       </section>
 
       <section className="print-panel" aria-labelledby="print-heading">
-        <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
+        <div className="studio-title"><h2 id="print-heading">Your strip</h2><button type="button" className="button secondary icon-button" aria-label="View strip full screen" title="Full screen" onClick={() => setFullscreen(true)}><Maximize2 size={18} aria-hidden /></button></div>
         <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={busy}
           onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(next.slots.length); selectFrame(next); } }}>
           {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
@@ -320,18 +335,11 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       </section>
     </div>
 
-    {editing && selected && !cameraOpen && !busy && <div className="edit-float" role="dialog" aria-labelledby="edit-heading"
-      onKeyDown={(e) => { if (e.key === "Escape") setEditing(false); }}>
-      <div className="studio-title">
-        <h3 id="edit-heading">Edit photo {booth.session.active + 1}</h3>
-        <button type="button" className="button secondary icon-button" aria-label="Close editor" autoFocus onClick={() => setEditing(false)}><X size={18} aria-hidden /></button>
-      </div>
-      <div className="editor-layout">
-        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
-        <PhotoEditor edit={selected.edit} update={booth.edit} />
-      </div>
-      <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
-      <button type="button" className="button secondary remove-photo" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
-    </div>}
+    {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+      onClose={() => { setFullscreen(false); setEditing(false); }}>
+      <button type="button" className="button secondary icon-button strip-full-close" aria-label="Exit full screen" onClick={() => { setFullscreen(false); setEditing(false); }}><X size={20} aria-hidden /></button>
+      <StripPreview large frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} />
+      {editPanel}
+    </dialog> : editPanel}
   </div>;
 }
