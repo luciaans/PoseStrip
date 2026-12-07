@@ -186,6 +186,11 @@ html[data-theme="dark"] .fan-item .sample-frame { outline: 1px solid #ffffff26; 
 .slot-button[aria-pressed="true"] { outline: 3px solid var(--hot); outline-offset: 2px; background: var(--mint); color: var(--ink); }
 .slot-button:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
 .status-message, .save-note { margin-top: 10px; min-height: 1.55em; color: var(--muted); font-size: .89rem; overflow-wrap: anywhere; }
+.slot-list { align-items: center; }
+.added-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); font-size: .82rem; font-weight: 700; animation: enter .24s ease-out, pill-out .3s ease-in 3s forwards; }
+@keyframes pill-out { to { opacity: 0; visibility: hidden; } }
+.check-icon { width: 22px; height: 22px; }
+.studio .status-message:empty { min-height: 0; margin: 0; }
 .strip-slot { position: absolute; padding: 0; border: 2px solid transparent; background: transparent; }
 /* Always visible, so touch users can tell a photo is editable. */
 .strip-slot::before { content: "✎"; position: absolute; right: 3px; bottom: 3px; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid #ffffff; border-radius: 50%; background: var(--hot); color: var(--on-hot); font-size: 13px; line-height: 1; }

@@ -8,6 +8,7 @@ import { Camera, CameraOff, ChevronDown, Download, ImagePlus, RotateCcw, Share2,
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, photoPlacement, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import checkIcon from "./check-icon.json";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -144,6 +145,24 @@ function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; 
     onPointerMove={drag} onPointerUp={release} onPointerCancel={release} />;
 }
 
+function CheckIcon() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let active = true;
+    let animation: { destroy: () => void } | undefined;
+    // Loaded on demand so the player is not part of the first page load.
+    void import("lottie-web/build/player/lottie_light").then(({ default: lottie }) => {
+      if (!active || !ref.current) return;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const player = lottie.loadAnimation({ container: ref.current, renderer: "svg", loop: false, autoplay: !still, animationData: structuredClone(checkIcon) });
+      if (still) player.goToAndStop(29, true);
+      animation = player;
+    }).catch(() => { /* The text still reports the result without the icon. */ });
+    return () => { active = false; animation?.destroy(); };
+  }, []);
+  return <span ref={ref} className="check-icon" aria-hidden />;
+}
+
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
   return <div className="editor">
     <div className="editor-row">
@@ -179,6 +198,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Plain successes show as a short pill. Anything else, errors included, stays below the buttons.
+  const added = /^(\d+ photos? added|Photo \d+ captured)\.$/.test(booth.message);
 
   useEffect(() => {
     if (!/^Photo \d+ captured\.$/.test(booth.message)) return;
@@ -245,7 +266,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
           className="slot-button" type="button" key={index} disabled={busy}
           aria-label={`Photo ${index + 1}, ${photo ? "filled" : "empty"}`} aria-pressed={booth.session.active === index}
-          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
+          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}
+          <span role="status">{added && <span className="added-pill" key={booth.message}><CheckIcon />{booth.message}</span>}</span></div>
         <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
           onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { setEditing(false); telemetry.start(); void booth.upload(files); } }} />
         <div className="booth-actions">
@@ -261,7 +283,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             <CameraOff size={17} aria-hidden /> {phase === "uploading" ? "Cancel upload" : "Close camera"}
           </button>}
         </div>
-        <p className="status-message" role="status">{booth.message}</p>
+        <p className="status-message" role="status">{added ? "" : booth.message}</p>
       </section>
 
       <section className="print-panel" aria-labelledby="print-heading">
