@@ -215,6 +215,7 @@ html[data-theme="dark"] .fan-item .sample-frame { outline: 1px solid #ffffff26; 
 .edit-float h3 { font-size: 18px; }
 .edit-float .button { min-height: 34px; font-size: .82rem; }
 .edit-float .icon-button { width: 34px; }
+.edit-float .remove-photo { width: 100%; margin-top: 8px; color: var(--coral); }
 .editor-row, .output-settings, .consent-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 15px; }
 .editor-row label, .output-settings label, .frame-select { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: .9rem; font-weight: 700; }
 .range-label { display: grid; grid-template-columns: minmax(110px, 145px) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 44px; font-size: .9rem; font-weight: 600; }

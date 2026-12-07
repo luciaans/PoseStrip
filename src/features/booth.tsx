@@ -331,7 +331,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <PhotoEditor edit={selected.edit} update={booth.edit} />
       </div>
       <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
-      <button type="button" className="button quiet" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
+      <button type="button" className="button secondary remove-photo" onClick={() => { setEditing(false); booth.remove(); }}>Remove photo</button>
     </div>}
   </div>;
 }
