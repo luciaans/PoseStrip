@@ -15,7 +15,7 @@ export default function Home() {
   return <main id="main">
     <section className="hero" data-enter><div className="shell wrap hero-inner">
       <div className="hero-lead">
-        <Reveal delay={0}><Badge variant="outline" className="font-mono tracking-widest uppercase">Free · Private · In-browser</Badge></Reveal>
+        <Reveal delay={0}><Badge variant="outline" className="font-mono tracking-widest uppercase">Private · On-device · Instant</Badge></Reveal>
         <Reveal delay={0.08}><h1>Snap. Strip. <span>Print.</span></h1></Reveal>
         <Reveal delay={0.16}><p className="hero-sub">Make photobooth strips right in your browser. No sign-up, no install. Just pose, pick a frame, and download.</p></Reveal>
         <Reveal delay={0.24}><div className="hero-actions">

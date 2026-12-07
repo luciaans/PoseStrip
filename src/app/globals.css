@@ -107,9 +107,6 @@ html:has([data-slot="dialog-content"]) { overflow: hidden; }
 .hero-actions a:hover, .save-actions a:hover { translate: 0 -2px; }
 .hero-actions a:hover svg { animation: nudge .6s ease; }
 @keyframes nudge { 40% { transform: translateX(3px) rotate(-8deg); } }
-.logo-flash { transform-box: fill-box; transform-origin: center; }
-.mark:hover .logo-flash { animation: flicker .5s ease; }
-@keyframes flicker { 40% { transform: scale(1.08); } 70% { transform: scale(.97); } }
 .viewfinder .reticle { transition: inset .3s ease; }
 .viewfinder:has(video.active) .reticle { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { margin: 6px; opacity: .5; } }
@@ -120,14 +117,15 @@ html:has([data-slot="dialog-content"]) { overflow: hidden; }
 
 @layer components {
 .shell { width: min(100% - 80px, 1100px); margin-inline: auto; }
-.skip-link { position: fixed; z-index: 20; top: 10px; left: 10px; transform: translateY(-150%); background: var(--card); color: var(--foreground); border: 1px solid var(--input); border-radius: var(--radius); padding: 8px 14px; font-weight: 500; }
+.skip-link { position: fixed; z-index: 30; top: 10px; left: 10px; transform: translateY(-150%); background: var(--card); color: var(--foreground); border: 1px solid var(--input); border-radius: var(--radius); padding: 8px 14px; font-weight: 500; }
 .skip-link:focus { transform: none; }
 .eyebrow { color: var(--faint); font: 500 .7rem/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 
-.site-header { border-bottom: 1px solid var(--border); }
+.site-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 85%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .header-inner { min-height: 64px; display: flex; gap: 16px; align-items: center; justify-content: space-between; }
 .mark { display: inline-flex; gap: 9px; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
-.mark svg { flex: none; }
+.mark img { flex: none; }
+html[data-theme="dark"] .mark img { filter: invert(1) hue-rotate(180deg); }
 .header-controls { display: flex; align-items: center; gap: 14px; }
 .header-nav { display: flex; align-items: center; gap: 22px; padding-right: 14px; border-right: 1px solid var(--border); font-size: .86rem; }
 /* Underline grows from the left on hover and stays on the current page. */
@@ -137,10 +135,10 @@ html:has([data-slot="dialog-content"]) { overflow: hidden; }
 .site-footer { border-top: 1px solid var(--border); }
 .footer-inner { min-height: 112px; padding-block: 24px; display: flex; gap: 16px; align-items: center; justify-content: space-between; }
 .footer-brand { display: grid; gap: 2px; }
-.site-footer .mark { min-height: 30px; }
+.site-footer .mark { min-height: 30px; gap: 6px; }
 .footer-note { color: var(--faint); font-size: .8rem; line-height: 1.5; }
-.footer-note a { color: var(--muted-foreground); text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; white-space: nowrap; }
-.footer-note a:hover { color: var(--ring); }
+.footer-note a { color: var(--foreground); font-weight: 500; text-decoration: none; text-underline-offset: 3px; white-space: nowrap; transition: color .18s; }
+.footer-note a:hover, .footer-note a:focus-visible { color: var(--ring); text-decoration: underline; }
 .footer-inner nav { display: flex; flex-wrap: wrap; gap: 22px; font-size: .84rem; }
 
 @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
@@ -313,7 +311,8 @@ html:has([data-slot="dialog-content"]) { overflow: hidden; }
   .slot-list, .booth-actions { gap: 6px; margin-top: 8px; }
   .studio .status-message { margin-top: 6px; font-size: .8rem; }
   .content-page, .booth-page { padding-block: 28px 52px; }
-  .footer-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .footer-inner { flex-direction: column; align-items: stretch; gap: 12px; }
+  .footer-inner > * { width: 100%; }
   .footer-inner nav { width: 100%; padding-top: 10px; border-top: 1px solid var(--border); gap: 18px; }
 }
 @media (max-width: 400px) {
