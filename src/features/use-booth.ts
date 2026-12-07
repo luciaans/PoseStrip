@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import type { Frame } from "@/core/frames";
-import { createPhoto, decodePhoto, exportStrip, releaseCanvas, type Edit, type ExportType, type Photo } from "@/core/photo";
+import { createPhoto, decodePhoto, exportStrip, releaseCanvas, type Edit, type ExportType, type Photo, type Story } from "@/core/photo";
 import type { BoothEvent } from "../../supabase/functions/_shared/telemetry";
 
 type Activity =
@@ -213,7 +213,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     dispatch({ type: "add", slots: frame.slots.length, photos: items });
   }
 
-  function capture() {
+  function capture(delay: number) {
     if (activity.phase !== "preview" || running.current || !video.current?.videoWidth) return;
     running.current = true;
     const op = operation.current;
@@ -245,7 +245,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
         track("session_error", undefined, "camera");
       }
     }
-    tick(3);
+    tick(delay);
   }
 
   function cancelCountdown() {
@@ -307,7 +307,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     dispatch({ type: "remove", slot: session.active });
   }
 
-  async function compose(format: ExportType, smaller: boolean) {
+  async function compose(format: ExportType, smaller: boolean, story?: Story) {
     if (running.current || photos.some((photo) => !photo)) return;
     stop();
     const op = operation.current;
@@ -318,9 +318,9 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     setActivity({ phase: "exporting" });
     track("export_attempted", attempt);
     try {
-      const blob = await exportStrip(frame, photos, format, smaller);
+      const blob = await exportStrip(frame, photos, format, smaller, story);
       if (op !== operation.current) return;
-      const file = new File([blob], `posestrip-${frame.id}.${format === "image/png" ? "png" : "jpg"}`, { type: blob.type });
+      const file = new File([blob], `posestrip-${frame.id}${story ? "-story" : ""}.${format === "image/png" ? "png" : "jpg"}`, { type: blob.type });
       const url = URL.createObjectURL(file);
       resultUrl.current = url;
       let shareAvailable = false;

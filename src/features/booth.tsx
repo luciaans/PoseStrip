@@ -4,13 +4,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { Camera, CameraOff, ChevronDown, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, X } from "lucide-react";
+import { Camera, CameraOff, ChevronDown, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, Timer, X } from "lucide-react";
+import { BoothSkeleton } from "@/components/booth-skeleton";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
 import { frameById, frames, type Frame } from "@/core/frames";
-import { drawPhoto, loadFrameAssets, photoPlacement, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo } from "@/core/photo";
+import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo, type Story } from "@/core/photo";
+import { defaultStory, StoryDesigner } from "./story-designer";
+import { openModal, useDragZoom } from "./use-drag-zoom";
 import checkIcon from "./check-icon.json";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
+
+// Seconds before the shutter fires. 0 takes the photo at once.
+const timers = [3, 5, 10, 0];
 
 const subscribeToHostname = () => () => {};
 const browserHostname = () => window.location.hostname;
@@ -20,7 +26,7 @@ export function BoothRoute() {
   const params = useSearchParams();
   const slug = params.get("slug");
   const hostname = useSyncExternalStore(subscribeToHostname, browserHostname, serverHostname);
-  if (slug !== null && !hostname) return <p role="status">Opening the event booth…</p>;
+  if (slug !== null && !hostname) return <BoothSkeleton />;
   const campaign = slug && eventBoothEnabled(slug, hostname) ? campaignBySlug(slug) : undefined;
   if (slug !== null && !campaign) return <div className="content-page prose">
     <h1>Event booth unavailable</h1>
@@ -140,51 +146,9 @@ function SlotThumbnail({ canvas }: { canvas: HTMLCanvasElement }) {
   return <canvas ref={ref} width={48} height={48} aria-hidden />;
 }
 
-// A modal dialog makes everything behind it inert, and the browser handles Escape.
-const openModal = (dialog: HTMLDialogElement | null) => { if (dialog && !dialog.open) dialog.showModal(); };
-
 function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; update: (change: EditChange) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const clampZoom = (zoom: number) => Math.max(1, Math.min(3, zoom));
-  const release = (event: PointerEvent<HTMLCanvasElement>) => { pointers.current.delete(event.pointerId); };
-
-  // React registers wheel listeners as passive, which cannot stop the page from scrolling.
-  useEffect(() => {
-    const target = ref.current;
-    if (!target) return;
-    function wheel(event: WheelEvent) {
-      event.preventDefault();
-      update((edit) => ({ zoom: clampZoom(edit.zoom * Math.exp(-event.deltaY * .0015)) }));
-    }
-    target.addEventListener("wheel", wheel, { passive: false });
-    return () => target.removeEventListener("wheel", wheel);
-  }, [update]);
-
-  function drag(event: PointerEvent<HTMLCanvasElement>) {
-    const previous = pointers.current.get(event.pointerId);
-    if (!previous) return;
-    const point = { x: event.clientX, y: event.clientY };
-    pointers.current.set(event.pointerId, point);
-    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
-    if (other) {
-      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
-      if (before) update((edit) => ({ zoom: clampZoom(edit.zoom * Math.hypot(point.x - other.x, point.y - other.y) / before) }));
-      return;
-    }
-    const target = event.currentTarget;
-    const box = target.getBoundingClientRect();
-    // object-fit: contain can letterbox the canvas, so the larger ratio is the real scale.
-    const scale = Math.max(target.width / box.width, target.height / box.height);
-    const dx = (point.x - previous.x) * scale;
-    const dy = (point.y - previous.y) * scale;
-    const move = (value: number, delta: number, slack: number) => slack < 1 ? value : Math.max(-1, Math.min(1, value + delta / (slack / 2)));
-    const { width, height } = target;
-    update((edit) => {
-      const { w, h } = photoPlacement(photo.canvas.width, photo.canvas.height, width, height, edit);
-      return { x: move(edit.x, edit.mirror ? -dx : dx, Math.abs(width - w)), y: move(edit.y, dy, Math.abs(height - h)) };
-    });
-  }
+  const gestures = useDragZoom(ref, photo, update);
 
   useEffect(() => {
     const frameId = requestAnimationFrame(() => {
@@ -201,8 +165,7 @@ function EditPreview({ photo, aspect, update }: { photo: Photo; aspect: number; 
     return () => cancelAnimationFrame(frameId);
   }, [photo, aspect]);
   return <canvas ref={ref} className="edit-preview" role="img" aria-label="Edited photo preview. Drag to move, pinch or scroll to zoom."
-    onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); }}
-    onPointerMove={drag} onPointerUp={release} onPointerCancel={release} />;
+    {...gestures} />;
 }
 
 function CheckIcon() {
@@ -254,7 +217,17 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const cameraOpen = phase === "preview" || phase === "countdown";
   const busy = phase === "permission" || phase === "uploading" || phase === "exporting" || phase === "countdown";
   const [format, setFormat] = useState<ExportType>("image/png");
+  const [timer, setTimer] = useState(timers[0]);
   const [smaller, setSmaller] = useState(false);
+  const [vertical, setVertical] = useState(false);
+  const [story, setStory] = useState(defaultStory);
+  const [designing, setDesigning] = useState(false);
+
+  function changeStory(update: (current: Story) => Story) {
+    booth.discardOutput();
+    setStory(update);
+  }
+
   const [downloadedUrl, setDownloadedUrl] = useState<string>();
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -307,7 +280,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
-      <button className="button secondary" type="button" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); }}><RotateCcw size={16} aria-hidden /> Start over</button>
+      <button className="button secondary" type="button" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); setStory(defaultStory); }}><RotateCcw size={16} aria-hidden /> Start over</button>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">
@@ -328,6 +301,9 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             <video ref={videoRef} className={`${cameraOpen ? "active" : ""} ${booth.facing === "user" ? "mirrored" : ""}`}
               playsInline muted autoPlay aria-label="Live camera preview"
               aria-hidden={!cameraOpen} onLoadedData={() => booth.setReady(true)} />
+            {(phase === "uploading" || phase === "permission") && <span className="skeleton screen-loading" aria-hidden />}
+            <span className="thirds" aria-hidden />
+            {cameraOpen && <span className="focus-box" aria-hidden />}
             <span className="reticle reticle-tl" aria-hidden />
             <span className="reticle reticle-tr" aria-hidden />
             <span className="reticle reticle-bl" aria-hidden />
@@ -335,19 +311,23 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             {flashing && <div className="shutter-flash" aria-hidden />}
             {!cameraOpen && <div className="viewfinder-empty"><Camera size={34} strokeWidth={1.35} aria-hidden />
               <span>{phase === "permission" ? "Waiting for camera permission…" : phase === "uploading" ? "Opening your photos…" : "Camera preview"}</span></div>}
+            <div className="timer-picker" role="group" aria-label="Timer">
+              <Timer size={14} aria-hidden />
+              {timers.map((seconds) => <button key={seconds} type="button" disabled={phase === "countdown"} aria-pressed={timer === seconds}
+                aria-label={seconds ? `Timer ${seconds} seconds` : "Timer off"} onClick={() => setTimer(seconds)}>{seconds ? `${seconds}s` : "Off"}</button>)}
+            </div>
             {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}>{booth.activity.seconds}</div>}
           </div>
         </div>
         <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <button
-          className="slot-button" type="button" key={index} disabled={busy}
+          className={`slot-button ${phase === "uploading" && !photo ? "skeleton" : ""}`} type="button" key={index} disabled={busy}
           aria-label={`Photo ${index + 1}, ${photo ? "filled" : "empty"}`} aria-pressed={booth.session.active === index}
-          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}
-          <span role="status">{added && <span className="added-pill" key={booth.message}><CheckIcon />{booth.message}</span>}</span></div>
+          onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <SlotThumbnail canvas={photo.canvas} /> : <span>{index + 1}</span>}</button>)}</div>
         <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
           onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { setEditing(false); telemetry.start(); void booth.upload(files); } }} />
         <div className="booth-actions">
           {phase === "countdown" ? <button type="button" className="button primary" onClick={booth.cancelCountdown}>Cancel countdown</button> :
-            cameraOpen ? <button type="button" className="button primary" disabled={!booth.ready} onClick={booth.capture}><Camera size={18} aria-hidden /> {selected ? "Retake photo" : "Take photo"}</button> :
+            cameraOpen ? <button type="button" className="button primary" disabled={!booth.ready} onClick={() => booth.capture(timer)}><Camera size={18} aria-hidden /> {selected ? "Retake photo" : "Take photo"}</button> :
             <button type="button" className="button primary" disabled={busy} onClick={openCamera}><Camera size={18} aria-hidden /> Open camera</button>}
           <button className="button secondary" type="button" disabled={phase === "uploading" || phase === "exporting"} onClick={() => picker.current?.click()}>
             <ImagePlus size={18} aria-hidden /> {full ? "Replace photo" : "Upload photos"}
@@ -372,6 +352,13 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
         <div className="output-settings">
+          <label>Size <select value={vertical ? "story" : "strip"} disabled={phase === "exporting"} onChange={(e) => {
+            booth.discardOutput();
+            setVertical(e.target.value === "story");
+            setDesigning(e.target.value === "story");
+          }}>
+            <option value="strip">Strip only</option><option value="story">IG Story 9:16</option></select></label>
+          {vertical && <button type="button" className="button secondary" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</button>}
           <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => {
             booth.discardOutput();
             setFormat(e.target.value as ExportType);
@@ -382,7 +369,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             setSmaller(e.target.checked);
           }} /> Smaller file</label>
         </div>
-        <button className="button primary print-action" type="button" disabled={!full || busy} onClick={() => void booth.compose(format, smaller)}>
+        <button className="button primary print-action" type="button" disabled={!full || busy} onClick={() => void booth.compose(format, smaller, vertical ? story : undefined)}>
           {phase === "exporting" ? "Creating your strip…" : "Create photo strip"}
         </button>
         {booth.output && <>
@@ -397,6 +384,10 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         </>}
       </section>
     </div>
+
+    <div role="status">{added && <span className="toast" key={booth.message}><CheckIcon />{booth.message}</span>}</div>
+
+    {vertical && designing && <StoryDesigner frame={frame} photos={booth.session.photos} story={story} change={changeStory} close={() => setDesigning(false)} />}
 
     {fullscreen ? <dialog className="strip-full" aria-label="Full screen strip" ref={openModal}
       onClose={() => { setFullscreen(false); setEditing(false); }}>

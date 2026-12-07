@@ -4,6 +4,9 @@ export type Filter = "Original" | "Mono" | "Sepia" | "Warm Film" | "Cool Fade";
 export type Edit = { zoom: number; x: number; y: number; fit: "cover" | "contain"; mirror: boolean; filter: Filter };
 export type Photo = { canvas: HTMLCanvasElement; edit: Edit };
 export type ExportType = "image/png" | "image/jpeg";
+export type Backdrop = "match" | "blur" | "confetti" | "stripes" | "checker" | "custom";
+// The colors and image apply to the custom backdrop only. `color2` makes a gradient. An image covers both.
+export type Story = { backdrop: Backdrop; color: string; color2?: string; image?: Photo };
 export const defaultEdit: Edit = { zoom: 1, x: 0, y: 0, fit: "cover", mirror: false, filter: "Original" };
 
 const inputPixels = 24_000_000;
@@ -235,11 +238,118 @@ export function renderStrip(
   }
 }
 
-export async function exportStrip(frame: Frame, photos: readonly (Photo | null)[], format: ExportType, lowerResolution: boolean) {
+// 9:16 Instagram Story. Instagram covers the top and bottom with its own controls,
+// so the strip stays inside the middle 1520 of 1920 units.
+export function renderStory(
+  canvas: HTMLCanvasElement,
+  frame: Frame,
+  photos: readonly (Photo | null)[],
+  scale: number,
+  { backdrop, color, color2, image }: Story,
+  assets?: ReadonlyMap<string, HTMLImageElement>,
+) {
+  canvas.width = Math.round(1080 * scale);
+  canvas.height = Math.round(1920 * scale);
+  const ctx = context(canvas);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = backdrop === "custom" ? color : frame.paper;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  if (backdrop === "custom" && color2) {
+    const gradient = ctx.createLinearGradient(0, 0, 1080, 1920);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, color2);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1080, 1920);
+  }
+  if (backdrop === "custom" && image) drawPhoto(ctx, image, 0, 0, 1080, 1920);
+  const first = photos.find((photo) => photo);
+  if (backdrop === "blur" && first) {
+    // Repeated halving then doubling blurs smoothly. Canvas filter support varies on Safari.
+    let soft = canvasAt(432, 768);
+    drawPhoto(context(soft), first, 0, 0, 432, 768);
+    for (const width of [216, 108, 54, 27, 54, 108, 216, 432]) {
+      const next = canvasAt(width, width * 16 / 9);
+      context(next).drawImage(soft, 0, 0, next.width, next.height);
+      releaseCanvas(soft);
+      soft = next;
+    }
+    ctx.drawImage(soft, 0, 0, 1080, 1920);
+    releaseCanvas(soft);
+    ctx.fillStyle = "#00000040";
+    ctx.fillRect(0, 0, 1080, 1920);
+  }
+  if (backdrop === "stripes") {
+    ctx.save();
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = frame.accent;
+    for (let x = -1400; x < 800; x += 180) ctx.fillRect(x, 0, 90, 2400);
+    ctx.restore();
+  }
+  if (backdrop === "checker") {
+    ctx.fillStyle = frame.accent;
+    for (let row = 0; row < 16; row++) {
+      for (let column = row % 2; column < 9; column += 2) ctx.fillRect(column * 120, row * 120, 120, 120);
+    }
+  }
+  if (backdrop === "confetti") {
+    const colors = [frame.accent, frame.ink, "#f4dc88", "#3563a2", "#f4aab6"];
+    // Fixed multipliers scatter the pieces the same way on every render, so the preview matches the export.
+    for (let index = 0; index < 170; index++) {
+      ctx.save();
+      ctx.translate((index * 367) % 1080, (index * 733) % 1920);
+      ctx.rotate(index * 1.3);
+      ctx.fillStyle = colors[index % colors.length];
+      ctx.fillRect(-14, -6, 28, 12);
+      ctx.restore();
+    }
+  }
+  if (backdrop === "match") {
+    // A light shade keeps the strip distinct from a backdrop of the same paper color.
+    ctx.fillStyle = "#00000024";
+    ctx.fillRect(0, 0, 1080, 1920);
+    ctx.fillStyle = frame.accent;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const symbol = frameTreatmentSymbols[frame.treatment];
+    for (let row = 0; row < 14; row++) {
+      for (let column = 0; column < 7; column++) {
+        ctx.font = `${(row + column) % 3 ? 34 : 56}px Georgia, serif`;
+        ctx.fillText(symbol, column * 170 + (row % 2 ? 115 : 30), row * 145 + 40);
+      }
+    }
+    // Frames with stickers repeat them large in the corners.
+    const corners = [[30, 190], [790, 330], [30, 1380], [790, 1500]];
+    frame.stickers?.slice(0, corners.length).forEach((sticker, index) => {
+      const image = assets?.get(sticker.src);
+      if (!image?.naturalWidth) return;
+      const fit = Math.min(260 / image.naturalWidth, 260 / image.naturalHeight);
+      ctx.drawImage(image, corners[index][0], corners[index][1], image.naturalWidth * fit, image.naturalHeight * fit);
+    });
+  }
+
+  const strip = canvasAt(1, 1);
+  try {
+    const fit = Math.min(860 / frame.canvas.width, 1520 / frame.canvas.height);
+    renderStrip(strip, frame, photos, fit * scale, assets);
+    const width = frame.canvas.width * fit;
+    const height = frame.canvas.height * fit;
+    ctx.shadowColor = "#00000066";
+    ctx.shadowBlur = 48 * scale;
+    ctx.shadowOffsetY = 20 * scale;
+    ctx.drawImage(strip, (1080 - width) / 2, (1920 - height) / 2, width, height);
+  } finally {
+    releaseCanvas(strip);
+  }
+}
+
+export async function exportStrip(frame: Frame, photos: readonly (Photo | null)[], format: ExportType, lowerResolution: boolean, story?: Story) {
   const assets = await loadFrameAssets(frame);
   const canvas = canvasAt(1, 1);
   try {
-    renderStrip(canvas, frame, photos, lowerResolution ? 2 / 3 : 1, assets);
+    const scale = lowerResolution ? 2 / 3 : 1;
+    if (story) renderStory(canvas, frame, photos, scale, story, assets);
+    else renderStrip(canvas, frame, photos, scale, assets);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob?.type === format) resolve(blob);
