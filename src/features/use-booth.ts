@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import type { Frame } from "@/core/frames";
 import { createPhoto, decodePhoto, exportStrip, releaseCanvas, type Edit, type ExportType, type Photo } from "@/core/photo";
 import type { BoothEvent } from "../../supabase/functions/_shared/telemetry";
@@ -13,26 +13,29 @@ type Activity =
   | { phase: "uploading" }
   | { phase: "exporting" };
 
+// The session always holds the largest layout, so switching frames never drops a photo.
+const maxSlots = 4;
+
 type Session = { active: number; photos: (Photo | null)[] };
 type SessionAction =
-  | { type: "reset"; slots: number }
+  | { type: "reset" }
   | { type: "select"; slot: number }
-  | { type: "add"; photos: { slot: number; photo: Photo }[] }
+  | { type: "add"; slots: number; photos: { slot: number; photo: Photo }[] }
   | { type: "edit"; change: Partial<Edit> }
   | { type: "remove"; slot: number };
 
-function emptySession(slots: number): Session {
-  return { active: 0, photos: Array<Photo | null>(slots).fill(null) };
+function emptySession(): Session {
+  return { active: 0, photos: Array<Photo | null>(maxSlots).fill(null) };
 }
 
 function reducer(state: Session, action: SessionAction): Session {
   switch (action.type) {
-    case "reset": return emptySession(action.slots);
+    case "reset": return emptySession();
     case "select": return { ...state, active: action.slot };
     case "add": {
       const photos = [...state.photos];
       for (const { slot, photo } of action.photos) photos[slot] = photo;
-      const next = photos.findIndex((photo) => !photo);
+      const next = photos.slice(0, action.slots).findIndex((photo) => !photo);
       return { photos, active: next === -1 ? action.photos.at(-1)!.slot : next };
     }
     case "edit": {
@@ -61,7 +64,8 @@ function setVideoStream(video: RefObject<HTMLVideoElement | null>, stream: Media
 }
 
 export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>, track: (event: BoothEvent, attempt?: string, error?: "camera" | "upload" | "export") => void) {
-  const [session, dispatch] = useReducer(reducer, frame.slots.length, emptySession);
+  const [session, dispatch] = useReducer(reducer, undefined, emptySession);
+  const photos = useMemo(() => session.photos.slice(0, frame.slots.length), [session.photos, frame.slots.length]);
   const [activity, setActivity] = useState<Activity>({ phase: "idle" });
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState<Output>();
@@ -102,8 +106,8 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     setActivity({ phase: "idle" });
     setOutput(undefined);
     setMessage("");
-    dispatch({ type: "reset", slots: frame.slots.length });
-  }, [dispose, frame.slots.length]);
+    dispatch({ type: "reset" });
+  }, [dispose]);
 
   useEffect(() => {
     function suspend() {
@@ -203,7 +207,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
       releasePhoto(session.photos[slot]);
       canvases.current.add(photo.canvas);
     }
-    dispatch({ type: "add", photos: items });
+    dispatch({ type: "add", slots: frame.slots.length, photos: items });
   }
 
   function capture() {
@@ -230,7 +234,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
         storePhotos([{ slot: session.active, photo }]);
         setMessage(`Photo ${session.active + 1} captured.`);
         track("capture_completed");
-        if (session.photos.every((photo, index) => photo || index === session.active)) stop();
+        if (photos.every((photo, index) => photo || index === session.active)) stop();
         else setActivity({ phase: "preview" });
       } catch {
         stop();
@@ -255,7 +259,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     setActivity({ phase: "uploading" });
     setMessage("");
     track("upload_fallback_used");
-    const targets = [session.active, ...session.photos.flatMap((photo, index) => !photo && index !== session.active ? [index] : [])];
+    const targets = [session.active, ...photos.flatMap((photo, index) => !photo && index !== session.active ? [index] : [])];
     const accepted: { slot: number; photo: Photo }[] = [];
     const errors: string[] = [];
     try {
@@ -301,7 +305,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
   }
 
   async function compose(format: ExportType, smaller: boolean) {
-    if (running.current || session.photos.some((photo) => !photo)) return;
+    if (running.current || photos.some((photo) => !photo)) return;
     stop();
     const op = operation.current;
     running.current = true;
@@ -311,7 +315,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     setActivity({ phase: "exporting" });
     track("export_attempted", attempt);
     try {
-      const blob = await exportStrip(frame, session.photos, format, smaller);
+      const blob = await exportStrip(frame, photos, format, smaller);
       if (op !== operation.current) return;
       const file = new File([blob], `posestrip-${frame.id}.${format === "image/png" ? "png" : "jpg"}`, { type: blob.type });
       const url = URL.createObjectURL(file);
@@ -333,5 +337,13 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     }
   }
 
-  return { session, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, select, edit, remove, compose, discardOutput };
+  // Call before switching to a frame with `slots` photo slots.
+  function fitFrame(slots: number) {
+    discardOutput();
+    dispatch({ type: "select", slot: Math.min(session.active, slots - 1) });
+  }
+
+  const hidden = session.photos.slice(frame.slots.length).filter(Boolean).length;
+
+  return { session: { active: session.active, photos }, hidden, fitFrame, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, select, edit, remove, compose, discardOutput };
 }

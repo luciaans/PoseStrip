@@ -32,7 +32,7 @@ export function BoothRoute() {
 function BoothSelection({ requested, campaign }: { requested: string | null; campaign?: Campaign }) {
   const available = campaign ? frames.filter((frame) => campaign.frameIds.includes(frame.id)) : frames;
   const [frame, setFrame] = useState(() => available.find((item) => item.id === requested) ?? available[0]);
-  return <Booth key={frame.id} frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
+  return <Booth frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
 }
 
 function StripPreview({ frame, photos, disabled, onEdit }: { frame: Frame; photos: (Photo | null)[]; disabled: boolean; onEdit: (index: number) => void }) {
@@ -241,11 +241,12 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
 
       <section className="print-panel" aria-labelledby="print-heading">
         <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
-        <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={completed > 0 || phase !== "idle"}
-          onChange={(e) => { const next = frameById(e.target.value); if (next) selectFrame(next); }}>
+        <label className="frame-select">Frame <span className="select-shell"><select value={frame.id} disabled={busy}
+          onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(next.slots.length); selectFrame(next); } }}>
           {available.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.layout}</option>)}</select><ChevronDown size={16} aria-hidden /></span></label>
         <div className="strip-stage"><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></div>
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
+        {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
         <div className="output-settings">
           <label>Format <select value={format} disabled={phase === "exporting"} onChange={(e) => {
             booth.discardOutput();

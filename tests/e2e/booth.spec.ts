@@ -296,3 +296,22 @@ test("normalizes a rotated JPEG exactly once and preserves other slots during re
   }, await link.getAttribute("href"));
   expect(colors).toEqual(["red", "blue", "red", "blue", "red", "blue"]);
 });
+
+test("switching frames keeps photos, including ones a smaller layout hides", async ({ page }) => {
+  await page.goto("/booth/?frame=after-hours");
+  const photo = await syntheticPhoto(page);
+  await page.locator('input[type="file"]').setInputFiles(photo);
+  await expect(page.getByText("1 photo added.")).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(photo);
+  await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
+  const frame = page.getByRole("combobox", { name: "Frame", exact: true });
+  await frame.selectOption("instant-classic");
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
+  await expect(page.getByText("1 more photo is kept.")).toBeVisible();
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  await expect(page.getByRole("link", { name: "Download photo strip" })).toBeVisible();
+  await frame.selectOption("cherry-pop");
+  await expect(page.getByRole("link", { name: "Download photo strip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Photo 3, empty" })).toBeVisible();
+});
