@@ -246,6 +246,7 @@ select { appearance: auto; min-height: 44px; padding: 5px 10px; border: 2px soli
 .strip-stage { position: relative; padding-bottom: 52px; }
 .strip-zoom { position: absolute; right: 8px; bottom: 8px; min-height: 34px; padding: 4px 10px; gap: 6px; font-size: .8rem; }
 .print-action { width: 100%; }
+.save-actions .button { width: 100%; }
 .consent-line { margin-bottom: 14px; }
 .consent-line a { color: var(--hot); text-decoration: underline; }
 .campaign-cta { margin-top: 10px; }

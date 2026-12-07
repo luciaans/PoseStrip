@@ -366,3 +366,14 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   await expect(full).toHaveCount(0);
 });
 
+test("share hands the finished strip to the system share sheet", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async (data) => { Object.assign(window, { shared: data?.files?.map((file) => file.name) }); };
+  });
+  await page.goto("/booth/?frame=instant-classic");
+  await page.locator('input[type="file"]').setInputFiles(await syntheticPhoto(page));
+  await page.getByRole("button", { name: "Create photo strip" }).click();
+  await page.getByRole("button", { name: "Share to Instagram & more" }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { shared?: string[] }).shared)).toEqual(["posestrip-instant-classic.png"]);
+});

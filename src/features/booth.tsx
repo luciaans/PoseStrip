@@ -387,10 +387,11 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         </button>
         {booth.output && <>
           <div className="save-actions">
+            {booth.output.shareAvailable && <button className="button primary share-action" type="button" onClick={() => void share()}><Share2 size={17} aria-hidden /> Share to Instagram &amp; more</button>}
             <a className="button secondary" href={booth.output.url} download={booth.output.file.name}
               onClick={() => { telemetry.track("download_requested"); setDownloadedUrl(booth.output?.url); }}><Download size={18} aria-hidden /> Download photo strip</a>
-            {booth.output.shareAvailable && <button className="button secondary" type="button" onClick={() => void share()}><Share2 size={17} aria-hidden /> Share</button>}
           </div>
+          {!booth.output.shareAvailable && <p className="save-note">To post on Instagram, download the strip and upload it from the app. On most phones you can share it directly from here.</p>}
           {downloadedUrl === booth.output.url && <p className="save-note" role="status">If your browser opens the image, use its menu to save it.</p>}
           {campaign?.cta && <a className="text-link campaign-cta" href={campaign.cta.url} target="_blank" rel="noopener noreferrer" onClick={() => telemetry.track("cta_clicked")}>{campaign.cta.label}</a>}
         </>}
