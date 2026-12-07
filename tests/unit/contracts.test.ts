@@ -5,11 +5,16 @@ import { defaultEdit, photoPlacement, readImageHeader } from "../../src/core/pho
 import { telemetrySchema } from "../../supabase/functions/_shared/telemetry";
 
 describe("frame and campaign contracts", () => {
-  it("provides two unique designs for each supported layout", () => {
-    expect(new Set(frames.map((frame) => frame.id)).size).toBe(8);
+  it("provides at least two unique designs for each supported layout and rejects remote stickers", () => {
+    expect(new Set(frames.map((frame) => frame.id)).size).toBe(frames.length);
     for (const layout of ["4-cut", "3-cut", "2×2", "Polaroid"]) {
-      expect(frames.filter((frame) => frame.layout === layout)).toHaveLength(2);
+      expect(frames.filter((frame) => frame.layout === layout).length).toBeGreaterThanOrEqual(2);
     }
+    const frame = frames[0];
+    expect(frameSchema.safeParse({
+      ...frame,
+      stickers: [{ src: "https://example.com/cat.png", x: 0.1, y: 0.85, w: 0.2, h: 0.1 }],
+    }).success).toBe(false);
   });
   it("rejects invalid dimensions, overlapping slots and incorrect slot counts", () => {
     const frame = frames[0];

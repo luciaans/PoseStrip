@@ -9,6 +9,15 @@ const slotSchema = z.object({
   h: z.number().finite().gt(0).max(1),
 }).strict();
 
+const stickerSchema = z.object({
+  src: z.string().regex(/^\/frames\/[a-z0-9/-]+-v[1-9]\d*\.png$/),
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  w: z.number().finite().gt(0).max(1),
+  h: z.number().finite().gt(0).max(1),
+  rotate: z.number().finite().min(-45).max(45).optional(),
+}).strict();
+
 export const frameSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -20,6 +29,7 @@ export const frameSchema = z.object({
   ink: color,
   accent: color,
   treatment: z.enum(["plain", "stars", "checker", "dots"]),
+  stickers: z.array(stickerSchema).max(6).optional(),
 }).strict().superRefine(({ canvas, slots, layout }, ctx) => {
   const counts = { "4-cut": 4, "3-cut": 3, "2×2": 4, Polaroid: 1 };
   if (canvas.width * canvas.height > 4_320_000) ctx.addIssue({ code: "custom", message: "Canvas exceeds the pixel budget" });
@@ -54,6 +64,26 @@ export const frames = [
   makeFrame("paper-trail", "Paper Trail", "4-cut", "#fff4e3", "#31251e", "#d85037", "plain"),
   makeFrame("cherry-pop", "Cherry Pop", "3-cut", "#f4aab6", "#581d32", "#9b2744", "stars"),
   makeFrame("blue-note", "Blue Note", "3-cut", "#3563a2", "#ffffff", "#a9d4ef", "dots"),
+  frameSchema.parse({
+    schemaVersion: 1,
+    id: "meow-bouquet",
+    name: "Meow Bouquet",
+    layout: "3-cut",
+    canvas: { width: 1000, height: 2500 },
+    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
+    paper: "#d9e8f5",
+    ink: "#22384f",
+    accent: "#c9384f",
+    treatment: "stars",
+    stickers: [
+      { src: "/frames/cat-roses/cat-glasses-v1.png", x: 0.01, y: 0.008, w: 0.26, h: 0.115, rotate: -6 },
+      { src: "/frames/cat-roses/cat-hug-v1.png", x: 0.71, y: 0.012, w: 0.28, h: 0.125, rotate: 5 },
+      { src: "/frames/cat-roses/cat-heart-v1.png", x: 0.0, y: 0.24, w: 0.24, h: 0.165, rotate: 6 },
+      { src: "/frames/cat-roses/cat-rose-v1.png", x: 0.7, y: 0.5, w: 0.3, h: 0.165, rotate: -7 },
+      { src: "/frames/cat-roses/cat-bouquet-v1.png", x: 0.01, y: 0.805, w: 0.38, h: 0.19, rotate: -4 },
+      { src: "/frames/cat-roses/cat-strawberry-v1.png", x: 0.72, y: 0.84, w: 0.27, h: 0.155, rotate: 6 },
+    ],
+  }),
   makeFrame("sunday-grid", "Sunday Grid", "2×2", "#f4dc88", "#3a2822", "#9a502d", "checker"),
   makeFrame("match-point", "Match Point", "2×2", "#cbdca5", "#233723", "#517455", "dots"),
   makeFrame("instant-classic", "Instant Classic", "Polaroid", "#fbf0df", "#372624", "#c54732", "plain"),

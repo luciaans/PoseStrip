@@ -1,6 +1,6 @@
 import { frameTreatmentSymbols, type Frame } from "./frames";
 
-export type Filter = "Original" | "Mono" | "Sepia";
+export type Filter = "Original" | "Mono" | "Sepia" | "Warm Film" | "Cool Fade";
 export type Edit = { zoom: number; x: number; y: number; fit: "cover" | "contain"; mirror: boolean; filter: Filter };
 export type Photo = { canvas: HTMLCanvasElement; edit: Edit };
 export type ExportType = "image/png" | "image/jpeg";
@@ -111,10 +111,18 @@ function applyFilter(ctx: CanvasRenderingContext2D, width: number, height: numbe
     const b = data[index + 2];
     if (filter === "Mono") {
       data[index] = data[index + 1] = data[index + 2] = .2126 * r + .7152 * g + .0722 * b;
-    } else {
+    } else if (filter === "Sepia") {
       data[index] = .393 * r + .769 * g + .189 * b;
       data[index + 1] = .349 * r + .686 * g + .168 * b;
       data[index + 2] = .272 * r + .534 * g + .131 * b;
+    } else if (filter === "Warm Film") {
+      data[index] = Math.min(255, r * 1.07 + 12);
+      data[index + 1] = Math.min(255, g * 1.01 + 6);
+      data[index + 2] = Math.min(255, b * 0.88 + 4);
+    } else {
+      data[index] = Math.min(255, r * 0.92 + 12);
+      data[index + 1] = Math.min(255, g * 0.99 + 14);
+      data[index + 2] = Math.min(255, b * 1.09 + 18);
     }
   }
   ctx.putImageData(pixels, 0, 0);
@@ -150,7 +158,40 @@ function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, left: number, to
   }
 }
 
-export function renderStrip(canvas: HTMLCanvasElement, frame: Frame, photos: readonly (Photo | null)[], scale: number) {
+const assetCache = new Map<string, Promise<HTMLImageElement>>();
+
+function loadAsset(src: string) {
+  let pending = assetCache.get(src);
+  if (!pending) {
+    pending = new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => {
+        assetCache.delete(src);
+        reject(new Error(`Could not load frame asset: ${src}`));
+      };
+      image.src = src;
+    });
+    assetCache.set(src, pending);
+  }
+  return pending;
+}
+
+export async function loadFrameAssets(frame: Frame): Promise<ReadonlyMap<string, HTMLImageElement>> {
+  const stickers = frame.stickers ?? [];
+  if (!stickers.length) return new Map();
+  const unique = [...new Set(stickers.map((sticker) => sticker.src))];
+  const loaded = await Promise.all(unique.map(async (src) => [src, await loadAsset(src)] as const));
+  return new Map(loaded);
+}
+
+export function renderStrip(
+  canvas: HTMLCanvasElement,
+  frame: Frame,
+  photos: readonly (Photo | null)[],
+  scale: number,
+  assets?: ReadonlyMap<string, HTMLImageElement>,
+) {
   canvas.width = Math.round(frame.canvas.width * scale);
   canvas.height = Math.round(frame.canvas.height * scale);
   const { width, height } = canvas;
@@ -165,21 +206,40 @@ export function renderStrip(canvas: HTMLCanvasElement, frame: Frame, photos: rea
     if (photo) drawPhoto(ctx, photo, ...bounds);
   });
   const afterSlots = Math.max(...frame.slots.map(({ y, h }) => y + h));
-  const footerY = height * (afterSlots + (1 - afterSlots) * .53);
+  const hasStickers = Boolean(frame.stickers?.length);
+  const footerY = height * (afterSlots + (1 - afterSlots) * (hasStickers ? .52 : .53));
   ctx.fillStyle = frame.ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `bold ${Math.max(9, width * .065)}px Georgia, serif`;
-  ctx.fillText("PoseStrip", width / 2, footerY, width * .57);
+  ctx.font = `bold ${Math.max(hasStickers ? 8 : 9, width * (hasStickers ? .044 : .065))}px Georgia, serif`;
+  ctx.fillText("PoseStrip", width * (hasStickers ? .55 : .5), footerY, width * (hasStickers ? .28 : .57));
   const symbol = frameTreatmentSymbols[frame.treatment];
   ctx.fillStyle = frame.accent;
-  for (const side of [.15, .85]) ctx.fillText(symbol, width * side, footerY);
+  for (const side of hasStickers ? [.40, .70] : [.15, .85]) ctx.fillText(symbol, width * side, footerY);
+
+  for (const sticker of frame.stickers ?? []) {
+    const image = assets?.get(sticker.src);
+    if (!image?.naturalWidth || !image.naturalHeight) continue;
+    const boxX = sticker.x * width;
+    const boxY = sticker.y * height;
+    const boxW = sticker.w * width;
+    const boxH = sticker.h * height;
+    const fit = Math.min(boxW / image.naturalWidth, boxH / image.naturalHeight);
+    const drawW = image.naturalWidth * fit;
+    const drawH = image.naturalHeight * fit;
+    ctx.save();
+    ctx.translate(boxX + boxW / 2, boxY + boxH / 2);
+    if (sticker.rotate) ctx.rotate((sticker.rotate * Math.PI) / 180);
+    ctx.drawImage(image, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
 }
 
 export async function exportStrip(frame: Frame, photos: readonly (Photo | null)[], format: ExportType, lowerResolution: boolean) {
+  const assets = await loadFrameAssets(frame);
   const canvas = canvasAt(1, 1);
   try {
-    renderStrip(canvas, frame, photos, lowerResolution ? 2 / 3 : 1);
+    renderStrip(canvas, frame, photos, lowerResolution ? 2 / 3 : 1, assets);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob?.type === format) resolve(blob);
