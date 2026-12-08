@@ -8,13 +8,34 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-sans", display: "swap
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://posestrip.web.id"),
   title: { default: "PoseStrip · Free Online Photo Booth", template: "%s · PoseStrip" },
-  description: "Take photos with your camera or upload your favorites. Make a classic photo strip right in your browser.",
-  openGraph: { type: "website", siteName: "PoseStrip", title: "PoseStrip · Free Online Photo Booth", description: "Make a photo strip right in your browser." },
+  description: "Make photobooth strips right in your browser. Private, on-device, and instant — no sign-up or install required.",
+  openGraph: {
+    type: "website",
+    url: "https://posestrip.web.id/",
+    siteName: "PoseStrip",
+    title: "PoseStrip · Free Online Photo Booth",
+    description: "Make photobooth strips right in your browser. Private, on-device, and instant.",
+    images: [
+      {
+        url: "/brands/posestrip/og-v1.png",
+        width: 1200,
+        height: 630,
+        alt: "PoseStrip — Snap. Strip. Print. Free online photo booth strips",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "PoseStrip · Free Online Photo Booth",
+    description: "Make photobooth strips right in your browser. Private, on-device, and instant.",
+    images: ["/brands/posestrip/og-v1.png"],
+  },
   icons: { icon: "/brands/posestrip/icon-v5.png" },
 };
 
-const themeInit = `(function(){try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.dataset.theme="dark";}catch(e){}})();`;
+const themeInit = `(function(){try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark";}catch(e){}})();`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
