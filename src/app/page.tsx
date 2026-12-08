@@ -38,8 +38,8 @@ export default function Home() {
     </div></section>
     <section className="frame-band"><div className="shell wrap">
       <Reveal className="section-heading">
-        <div><p className="eyebrow">01 · Collection</p><h2>Photo booth frames</h2><p>Pick a layout, shoot or upload, and download your print.</p></div>
-        <Link prefetch={false} href="/frames/" className={cn(buttonVariants({ variant: "link" }))}>See all frames <ArrowRight data-icon="inline-end" aria-hidden /></Link>
+        <div><p className="eyebrow">Collection</p><h2>Photo booth frames</h2><p>Pick a layout, shoot or upload, and download your print.</p></div>
+        <Link prefetch={false} href="/frames/" className={cn(buttonVariants({ variant: "link" }), "h-auto px-0")}>See all frames <ArrowRight data-icon="inline-end" aria-hidden /></Link>
       </Reveal>
       <FrameGrid items={featured} />
     </div></section>

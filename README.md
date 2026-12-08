@@ -89,6 +89,6 @@ For a bug report, include the browser and OS versions, steps to reproduce, and t
 
 ## Assets & credits
 
-Built by [Lucians K.](https://github.com/luciaans), [Adibayu L.](https://github.com/Adibayuluthfiansyah) & [Awe](https://github.com/aw4e).
+Built by [Lucians](https://github.com/luciaans), [Morn1ngst4r](https://github.com/Adibayuluthfiansyah) & [Awe](https://github.com/aw4e).
 
 Brand artwork is available in [`public/brands/posestrip/`](public/brands/posestrip/). The landing page uses generated sample photos. A repository license is pending.
