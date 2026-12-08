@@ -113,7 +113,7 @@ test("retries camera selection when devices lack facing-mode metadata", async ({
     devices.getUserMedia = async (constraints = {}) => {
       requests.push(constraints);
       const mode = typeof constraints.video === "object" ? constraints.video.facingMode : undefined;
-      if (typeof mode === "object" && "exact" in mode) throw new DOMException("No matching camera", "OverconstrainedError");
+      if (typeof mode === "object" && "exact" in mode) throw Object.assign(new Error("No matching camera"), { name: "OverconstrainedError" }); // as Firefox does
       return getUserMedia(constraints);
     };
   });
@@ -359,12 +359,15 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   await full.getByRole("button", { name: "Edit photo 1" }).click();
   await editor.getByRole("checkbox", { name: "Mirror photo" }).check();
   // The page behind a popup must not scroll.
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe("hidden");
   await page.keyboard.press("Escape");
   await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toHaveCount(0);
   await expect(full).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(full).toHaveCount(0);
+  // Closing the popups must give scrolling back.
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
 });
 
 test("share hands the finished strip to the system share sheet", async ({ page }) => {
