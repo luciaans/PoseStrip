@@ -210,15 +210,21 @@ export function renderStrip(
   });
   const afterSlots = Math.max(...frame.slots.map(({ y, h }) => y + h));
   const hasStickers = Boolean(frame.stickers?.length);
-  const footerY = height * (afterSlots + (1 - afterSlots) * (hasStickers ? .52 : .53));
+  const footerY = height * (afterSlots + (1 - afterSlots) * (hasStickers ? .56 : .53));
   ctx.fillStyle = frame.ink;
-  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `bold ${Math.max(hasStickers ? 8 : 9, width * (hasStickers ? .044 : .065))}px Georgia, serif`;
-  ctx.fillText("PoseStrip", width * (hasStickers ? .55 : .5), footerY, width * (hasStickers ? .28 : .57));
-  const symbol = frameTreatmentSymbols[frame.treatment];
-  ctx.fillStyle = frame.accent;
-  for (const side of hasStickers ? [.40, .70] : [.15, .85]) ctx.fillText(symbol, width * side, footerY);
+  if (hasStickers) {
+    ctx.textAlign = "left";
+    ctx.font = `bold ${Math.max(10, width * .056)}px Georgia, serif`;
+    ctx.fillText("PoseStrip", width * .085, footerY, width * .42);
+  } else {
+    ctx.textAlign = "center";
+    ctx.font = `bold ${Math.max(9, width * .065)}px Georgia, serif`;
+    ctx.fillText("PoseStrip", width * .5, footerY, width * .57);
+    const symbol = frameTreatmentSymbols[frame.treatment];
+    ctx.fillStyle = frame.accent;
+    for (const side of [.15, .85]) ctx.fillText(symbol, width * side, footerY);
+  }
 
   for (const sticker of frame.stickers ?? []) {
     const image = assets?.get(sticker.src);

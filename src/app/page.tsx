@@ -6,11 +6,11 @@ import { HeroStrip, Reveal } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { frames } from "@/core/frames";
+import { frameById, frames } from "@/core/frames";
 
 export default function Home() {
-  const heroStrips = [frames[0], frames[4], frames[3]];
-  const featured = [frames[0], frames[4], frames[5], frames[7]];
+  const heroStrips = ["meow-bouquet", "cat-loaf", "cat-club"].map((id) => frameById(id)!);
+  const featured = ["after-hours", "blue-note", "sunday-grid", "instant-classic"].map((id) => frameById(id)!);
 
   return <main id="main">
     <section className="hero" data-enter><div className="shell wrap hero-inner">

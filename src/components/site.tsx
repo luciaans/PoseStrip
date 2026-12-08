@@ -68,7 +68,7 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
   }[frame.layout];
   const style = { "--frame-ratio": ratio, aspectRatio: ratio, backgroundColor: frame.paper, color: frame.ink } as CSSProperties;
   const hasStickers = Boolean(frame.stickers?.length);
-  const signatureTop = footerStart + (1 - footerStart) * (hasStickers ? .52 : .53);
+  const signatureTop = footerStart + (1 - footerStart) * (hasStickers ? .56 : .53);
   return <div className="sample-frame" aria-hidden style={style}>
     {frame.slots.map(({ x, y, w, h }, index) => {
       const sample = (index + offset) % 6;
@@ -81,12 +81,13 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
       className="paper-signature"
       style={{
         top: `${signatureTop * 100}%`,
-        left: hasStickers ? "37%" : undefined,
-        right: hasStickers ? "27%" : undefined,
-        fontSize: hasStickers ? "4.4cqi" : undefined,
+        left: hasStickers ? "8.5%" : undefined,
+        right: hasStickers ? "auto" : undefined,
+        justifyContent: hasStickers ? "flex-start" : undefined,
+        fontSize: hasStickers ? "5.6cqi" : undefined,
       }}
     >
-      <span style={{ color: frame.accent }}>{symbol}</span> PoseStrip <span style={{ color: frame.accent }}>{symbol}</span>
+      {hasStickers ? "PoseStrip" : <><span style={{ color: frame.accent }}>{symbol}</span> PoseStrip <span style={{ color: frame.accent }}>{symbol}</span></>}
     </span>
     {frame.stickers?.map((sticker, index) => (
       // eslint-disable-next-line @next/next/no-img-element
