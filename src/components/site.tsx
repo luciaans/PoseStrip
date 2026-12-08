@@ -33,16 +33,14 @@ export function SiteFooter() {
       <Mark />
       <p className="footer-note">
         © 2026 PoseStrip · By{" "}
-        <a href="https://github.com/luciaans" target="_blank" rel="noopener noreferrer">Lucians K.</a>
+        <a href="https://github.com/luciaans" target="_blank" rel="noopener noreferrer">Lucians</a>
         {", "}
-        <a href="https://github.com/Adibayuluthfiansyah" target="_blank" rel="noopener noreferrer">Adibayu L.</a>
+        <a href="https://github.com/Adibayuluthfiansyah" target="_blank" rel="noopener noreferrer">Morn1ngst4r</a>
         {" & "}
         <a href="https://github.com/aw4e" target="_blank" rel="noopener noreferrer">Awe</a>
       </p>
     </Reveal>
     <Reveal delay={.1}><nav aria-label="Footer">
-      <Link prefetch={false} href="/booth/">Booth</Link>
-      <Link prefetch={false} href="/frames/">Frames</Link>
       <Link prefetch={false} href="/business/">Business</Link>
       <Link prefetch={false} href="/privacy/">Privacy</Link>
       <Link prefetch={false} href="/terms/">Terms</Link>
