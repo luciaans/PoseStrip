@@ -168,7 +168,8 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
         video: knownMultiple ? { ...preferredVideo, facingMode: { exact: direction } } : preferredVideo,
         audio: false,
       }).catch((error: unknown) => {
-        if (op !== operation.current || !knownMultiple || !(error instanceof DOMException) || error.name !== "OverconstrainedError") {
+        // Firefox does not make OverconstrainedError a DOMException, so only the name is reliable.
+        if (op !== operation.current || !knownMultiple || (error as Error | undefined)?.name !== "OverconstrainedError") {
           throw error;
         }
         return navigator.mediaDevices.getUserMedia({ video: preferredVideo, audio: false });
