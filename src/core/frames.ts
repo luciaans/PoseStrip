@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const dimension = z.number().int().min(160).max(3600);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const frameAsset = z.string().regex(/^\/frames\/[a-z0-9/-]+-v[1-9]\d*\.png$/);
 const slotSchema = z.object({
   x: z.number().finite().min(0).max(1),
   y: z.number().finite().min(0).max(1),
@@ -10,7 +11,7 @@ const slotSchema = z.object({
 }).strict();
 
 const stickerSchema = z.object({
-  src: z.string().regex(/^\/frames\/[a-z0-9/-]+-v[1-9]\d*\.png$/),
+  src: frameAsset,
   x: z.number().finite().min(0).max(1),
   y: z.number().finite().min(0).max(1),
   w: z.number().finite().gt(0).max(1),
@@ -30,6 +31,10 @@ export const frameSchema = z.object({
   accent: color,
   treatment: z.enum(["plain", "stars", "checker", "dots"]),
   stickers: z.array(stickerSchema).max(6).optional(),
+  overlay: z.object({
+    src: frameAsset,
+    preview: z.string().regex(/^\/frames\/events\/webp\/[a-z0-9-]+-v[1-9]\d*\.webp$/),
+  }).strict().optional(),
 }).strict().superRefine(({ canvas, slots, layout }, ctx) => {
   const counts = { "4-cut": 4, "3-cut": 3, "2×2": 4, Polaroid: 1 };
   if (canvas.width * canvas.height > 4_320_000) ctx.addIssue({ code: "custom", message: "Canvas exceeds the pixel budget" });
@@ -150,6 +155,35 @@ export const frames = [
   makeFrame("night-market", "Night Market", "Polaroid", "#7d3040", "#fff5df", "#f4ae82", "checker"),
 ];
 
+const eventCanvas = { width: 1080, height: 2700 };
+const eventSlots = [210, 979, 1748].map((y) => ({
+  x: 54 / eventCanvas.width,
+  y: y / eventCanvas.height,
+  w: 972 / eventCanvas.width,
+  h: 729 / eventCanvas.height,
+}));
+
+function makeEventFrame(id: string, name: string, paper: string, ink: string, accent: string) {
+  return frameSchema.parse({
+    schemaVersion: 1, id, name, layout: "3-cut", canvas: eventCanvas, slots: eventSlots,
+    paper, ink, accent, treatment: "stars",
+    overlay: { src: `/frames/events/${id}-v1.png`, preview: `/frames/events/webp/${id}-v1.webp` },
+  });
+}
+
+export const eventFrames = [
+  makeEventFrame("wrapped-with-love", "Wrapped with Love", "#f9dfdc", "#9b2231", "#c52f43"),
+  makeEventFrame("merry-christmas", "Merry Christmas", "#f2e9d8", "#185034", "#a92735"),
+  makeEventFrame("winter-village", "Winter Village", "#931e25", "#fff7e8", "#f3bc93"),
+  makeEventFrame("dear-2027", "Dear 2027", "#f5ece3", "#8c2530", "#b44246"),
+  makeEventFrame("christmas-gingham", "Christmas Gingham", "#f7d7d6", "#942539", "#ca354c"),
+  makeEventFrame("christmas-red", "Christmas Red", "#a31f2b", "#fff7e9", "#efbd96"),
+  makeEventFrame("christmas-ribbon", "Christmas Ribbon", "#fff3e6", "#962634", "#bb3143"),
+  makeEventFrame("new-year-lights", "New Year Lights", "#fff3e3", "#a5282d", "#a57936"),
+];
+
+export const boothFrames = [...frames, ...eventFrames];
+
 export function frameById(id: string | null | undefined) {
-  return frames.find((frame) => frame.id === id);
+  return boothFrames.find((frame) => frame.id === id);
 }

@@ -77,7 +77,8 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
         <SamplePhoto sample={sample} sizes={sizes} />
       </div>;
     })}
-    <span
+    {frame.overlay ? <Image src={frame.overlay.preview} alt="" width={frame.canvas.width} height={frame.canvas.height}
+      className="sample-sticker inset-0 h-full w-full" /> : <span
       className="paper-signature"
       style={{
         top: `${signatureTop * 100}%`,
@@ -88,7 +89,7 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
       }}
     >
       {hasStickers ? "PoseStrip" : <><span style={{ color: frame.accent }}>{symbol}</span> PoseStrip <span style={{ color: frame.accent }}>{symbol}</span></>}
-    </span>
+    </span>}
     {frame.stickers?.map((sticker, index) => (
       // eslint-disable-next-line @next/next/no-img-element
       <img

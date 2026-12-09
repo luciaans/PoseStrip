@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { FrameGrid } from "@/components/frame-grid";
-import { frames } from "@/core/frames";
+import { eventFrames, frames } from "@/core/frames";
 
-export const metadata: Metadata = { title: "Photo booth frames", description: "Browse PoseStrip Originals and Dev Editions across four photo booth layouts." };
+export const metadata: Metadata = { title: "Photo booth frames", description: "Browse PoseStrip Originals, Dev Editions, and frames for seasonal events." };
 
 const originals = frames.filter((frame) => !frame.stickers?.length);
 const devEditions = frames.filter((frame) => Boolean(frame.stickers?.length));
@@ -29,6 +29,15 @@ export default function FramesPage() {
         </div>
       </div>
       <FrameGrid items={devEditions} />
+    </section>
+    <section className="frames-group" aria-labelledby="event-frames">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="event-frames">Events</h2>
+          <p>Frames for Christmas and New Year.</p>
+        </div>
+      </div>
+      <FrameGrid items={eventFrames} />
     </section>
   </main>;
 }
