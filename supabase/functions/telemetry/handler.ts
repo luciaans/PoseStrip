@@ -5,7 +5,7 @@ const limit = 4096;
 export async function handleTelemetry(req: Request, options: {
   origins: ReadonlySet<string>;
   campaigns: ReadonlySet<string>;
-  ingest: (event: ReturnType<typeof telemetrySchema.parse>) => Promise<"accepted" | "duplicate" | "limited">;
+  ingest: (event: ReturnType<typeof telemetrySchema.parse>, source: string) => Promise<"accepted" | "duplicate" | "limited">;
 }) {
   const origin = req.headers.get("origin");
   if (!origin || !options.origins.has(origin)) return new Response(null, { status: 403 });
@@ -46,7 +46,11 @@ export async function handleTelemetry(req: Request, options: {
   const event = telemetrySchema.safeParse(payload);
   if (!event.success || !options.campaigns.has(event.data.campaign_id)) return respond(400);
   try {
-    const outcome = await options.ingest(event.data);
+    const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(forwarded));
+    // Only a hash is sent to storage, never the address itself.
+    const source = Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const outcome = await options.ingest(event.data, source);
     return respond(outcome === "limited" ? 429 : 204);
   } catch {
     return respond(503);
