@@ -77,7 +77,7 @@ const folder = resolve(root, "public/frames", id);
 await mkdir(folder, { recursive: true });
 for (const role of roles) {
   const sticker = await buildSticker({
-    file: resolve(from, `${role}.png`), box: layout.stickers[role], canvas: layout.canvas, outline: layout.outline, ...ROLE_RULES[role],
+    file: resolve(from, `${role}.png`), box: layout.stickers[role], canvas: layout.canvas, outline: layout.outline, size: layout.sizes[role], ...ROLE_RULES[role],
   });
   await sticker.toFile(resolve(folder, `${role}-v1.png`));
   console.log(`wrote public/frames/${id}/${role}-v1.png`);

@@ -3,7 +3,7 @@ import sharp from "sharp";
 
 export const SCALE = 2; // sticker pixels per frame pixel, so the strip stays sharp when exported large
 // A logo is a finished sticker and is only trimmed. A tall pose is cut near square so it fits the wide victory slot.
-export const ROLE_RULES = { logo: { keep: true }, victory: { maxRatio: 1.1 } };
+export const ROLE_RULES = { logo: { keep: true }, victory: { maxRatio: 1.1, anchor: "bottom" } };
 
 const SOLID = 128; // alpha that counts as artwork when removing an old outline or trimming a fringe
 const SHAPE = 40; // alpha that counts as part of the shape for the outline, so wisps of hair stay inside it
@@ -122,8 +122,9 @@ function smoothOutline(shape, width, height, edge) {
 }
 
 // `keep` only trims the image. Otherwise `strip` is the white edge to remove first, in source pixels, or "auto" to measure it.
-// The shape is then cut out, sized so that shape plus outline fills its box, and given a new outline.
-export async function buildSticker({ file, box, canvas, outline, strip = 0, maxRatio = 0, keep = false }) {
+// The shape is then cut out, scaled to the `size` of its role, given a new outline and placed on a transparent canvas
+// shaped like its box. `size` weighs both the painted area and the bounding area, so a thin pose and a round head look alike.
+export async function buildSticker({ file, box, canvas, outline, strip = 0, maxRatio = 0, keep = false, size, anchor = "center" }) {
   if (keep) {
     const whole = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     return sharp(whole.data, { raw: whole.info }).extract(bounds(whole.data, whole.info, (data, i) => data[i + 3] > 8)).png();
@@ -135,11 +136,19 @@ export async function buildSticker({ file, box, canvas, outline, strip = 0, maxR
   if (!shape) throw new Error(`${file} has no opaque pixels. Use a PNG with a transparent background.`);
   if (maxRatio) shape.height = Math.min(shape.height, Math.round(shape.width * maxRatio));
 
-  // The booth fits each sticker inside its box, so sizing the shape this way makes the outline
-  // the same number of frame pixels on every sticker.
+  // The booth fits each image inside its box. An image shaped like the box therefore shows at exactly 1/SCALE,
+  // which keeps the outline and the size of each role the same on every edition.
+  let painted = 0;
+  for (let y = shape.top; y < shape.top + shape.height; y++) {
+    for (let x = shape.left; x < shape.left + shape.width; x++) if (opaque(source.data, (y * source.info.width + x) * 4)) painted++;
+  }
   const boxW = box.w * canvas.width;
   const boxH = box.h * canvas.height;
-  const fit = Math.min((boxW - 2 * outline) / shape.width, (boxH - 2 * outline) / shape.height);
+  const fit = Math.min(
+    (boxW - 2 * outline) / shape.width,
+    (boxH - 2 * outline) / shape.height,
+    Math.sqrt(size / Math.sqrt(painted * shape.width * shape.height)),
+  );
   const width = Math.round(shape.width * fit * SCALE);
   const edge = outline * SCALE;
   const margin = edge + 8;
@@ -149,11 +158,9 @@ export async function buildSticker({ file, box, canvas, outline, strip = 0, maxR
   const { width: w, height: h } = padded.info;
   const pixels = w * h;
 
-  // How much of each pixel is artwork. A fresh cutout loses its grey fringe, so edge pixels fade in over `trim` pixels.
+  // How much of each pixel is artwork. The edge is not trimmed, which would cut off loose strands of hair.
   const cover = new Float32Array(pixels);
-  const trim = remove ? 0 : Math.max(1, Math.round(width * 0.004));
-  const depth = trim ? distanceTo(inverse(alphaMask(padded.data, SOLID)), w, h) : null;
-  for (let i = 0; i < pixels; i++) cover[i] = (padded.data[i * 4 + 3] / 255) * (depth ? clamp01(depth[i] - trim + 0.5) : 1);
+  for (let i = 0; i < pixels; i++) cover[i] = padded.data[i * 4 + 3] / 255;
 
   // Outline: grow the shape by `edge`, close the narrow gaps between fingers and hair, then round off thin spikes.
   const die = smoothOutline(alphaMask(padded.data, SHAPE), w, h, edge);
@@ -164,5 +171,11 @@ export async function buildSticker({ file, box, canvas, outline, strip = 0, maxR
     out[i * 4 + 3] = Math.round(255 * Math.max(die[i], cover[i]));
   }
   const crop = bounds(out, padded.info, (data, i) => data[i + 3] > 8);
-  return sharp(out, { raw: { ...padded.info, channels: 4 } }).extract(crop).png();
+  const cut = await sharp(out, { raw: { ...padded.info, channels: 4 } }).extract(crop).png().toBuffer();
+  const boardW = Math.max(crop.width, Math.round(boxW * SCALE));
+  const boardH = Math.max(crop.height, Math.round(boxH * SCALE));
+  const left = Math.round((boardW - crop.width) / 2);
+  const top = anchor === "bottom" ? boardH - crop.height : Math.round((boardH - crop.height) / 2);
+  return sharp({ create: { width: boardW, height: boardH, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } } })
+    .composite([{ input: cut, left, top }]).png();
 }
