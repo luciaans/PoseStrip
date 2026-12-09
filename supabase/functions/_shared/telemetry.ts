@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const boothEvents = [
+const boothEvents = [
   "booth_opened", "session_started", "camera_permission_granted", "camera_permission_denied",
   "upload_fallback_used", "capture_completed", "composition_completed", "export_attempted",
   "export_completed", "download_requested", "share_requested", "cta_clicked", "session_error",

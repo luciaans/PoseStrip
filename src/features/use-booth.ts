@@ -24,6 +24,7 @@ type SessionAction =
   | { type: "reset" }
   | { type: "select"; slot: number }
   | { type: "add"; slots: number; photos: { slot: number; photo: Photo }[] }
+  | { type: "fill"; slots: number; photo: Photo }
   | { type: "edit"; change: EditChange }
   | { type: "remove"; slot: number };
 
@@ -40,6 +41,15 @@ function reducer(state: Session, action: SessionAction): Session {
       for (const { slot, photo } of action.photos) photos[slot] = photo;
       const next = photos.slice(0, action.slots).findIndex((photo) => !photo);
       return { photos, active: next === -1 ? action.photos.at(-1)!.slot : next };
+    }
+    case "fill": {
+      // A photo from a guest goes to the first empty slot and leaves what the host is editing alone.
+      const slot = state.photos.slice(0, action.slots).findIndex((photo) => !photo);
+      if (slot === -1) return state;
+      const photos = [...state.photos];
+      photos[slot] = action.photo;
+      const next = photos.slice(0, action.slots).findIndex((photo) => !photo);
+      return { photos, active: state.active === slot ? (next === -1 ? slot : next) : state.active };
     }
     case "edit": {
       const photo = state.photos[state.active];
@@ -66,7 +76,8 @@ function setVideoStream(video: RefObject<HTMLVideoElement | null>, stream: Media
   if (video.current) video.current.srcObject = stream;
 }
 
-export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>, track: (event: BoothEvent, attempt?: string, error?: "camera" | "upload" | "export") => void) {
+// With `sink`, a captured photo goes to the sink instead of this session. The sink owns the photo from then on.
+export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>, track: (event: BoothEvent, attempt?: string, error?: "camera" | "upload" | "export") => void, sink?: (photo: Photo) => void) {
   const [session, dispatch] = useReducer(reducer, undefined, emptySession);
   const photos = useMemo(() => session.photos.slice(0, frame.slots.length), [session.photos, frame.slots.length]);
   const [activity, setActivity] = useState<Activity>({ phase: "idle" });
@@ -80,6 +91,8 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
   const canvases = useRef(new Set<HTMLCanvasElement>());
   const resultUrl = useRef<string | undefined>(undefined);
   const running = useRef(false);
+  const latestPhotos = useRef(photos);
+  useEffect(() => { latestPhotos.current = photos; }, [photos]);
 
   const clearTimer = useCallback(() => {
     if (countdown.current !== null) clearTimeout(countdown.current);
@@ -235,6 +248,11 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
       }
       try {
         const photo = createPhoto(source, source.videoWidth, source.videoHeight, facing === "user");
+        if (sink) {
+          sink(photo);
+          setActivity({ phase: "preview" });
+          return;
+        }
         storePhotos([{ slot: session.active, photo }]);
         setMessage(`Photo ${session.active + 1} captured.`);
         track("capture_completed");
@@ -290,6 +308,17 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
       if (op !== operation.current) accepted.forEach(({ photo }) => releasePhoto(photo));
       else stop();
     }
+  }
+
+  // A photo sent by a guest of a shared session.
+  async function addPhoto(file: File): Promise<"added" | "full" | "invalid"> {
+    if (latestPhotos.current.every(Boolean)) return "full";
+    let photo: Photo;
+    try { photo = await decodePhoto(file); } catch { return "invalid"; }
+    discardOutput();
+    canvases.current.add(photo.canvas);
+    dispatch({ type: "fill", slots: frame.slots.length, photo });
+    return "added";
   }
 
   function select(slot: number) {
@@ -349,5 +378,5 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
 
   const hidden = session.photos.slice(frame.slots.length).filter(Boolean).length;
 
-  return { session: { active: session.active, photos }, hidden, fitFrame, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, select, edit, remove, compose, discardOutput };
+  return { session: { active: session.active, photos }, hidden, fitFrame, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, addPhoto, select, edit, remove, compose, discardOutput };
 }

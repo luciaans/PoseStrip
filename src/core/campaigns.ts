@@ -2,7 +2,7 @@ import { z } from "zod";
 import { frameById } from "./frames";
 
 const identifier = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
-export const allowedCtaHosts: ReadonlySet<string> = new Set(["example.com"]);
+const allowedCtaHosts: ReadonlySet<string> = new Set(["example.com"]);
 
 export const campaignSchema = z.object({
   schemaVersion: z.literal(1),

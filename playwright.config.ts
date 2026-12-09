@@ -17,9 +17,9 @@ export default defineConfig({
     },
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: "node scripts/preview.mjs",
-    url: "http://127.0.0.1:4173",
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    { command: "node scripts/preview.mjs", url: "http://127.0.0.1:4173", reuseExistingServer: !process.env.CI },
+    // The signal server for shared sessions. Build with NEXT_PUBLIC_SIGNAL_URL=http://127.0.0.1:8787 to enable those tests.
+    { command: "pnpm exec wrangler dev -c workers/signal/wrangler.jsonc --ip 127.0.0.1 --port 8787 --local", port: 8787, reuseExistingServer: !process.env.CI, timeout: 120_000 },
+  ],
 });

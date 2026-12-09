@@ -1,0 +1,31 @@
+# PoseStrip signal server
+
+A Cloudflare Worker with one Durable Object per shared session. It only introduces browsers to each other. Photos never pass through it: they travel over an encrypted WebRTC data channel.
+
+## Rules it enforces
+
+- Room codes are 8 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
+- Only origins listed in `ALLOWED_ORIGINS` (`wrangler.jsonc`) can open a room.
+- One host per code, at most 5 guests, messages up to 8 KB, 200 messages per 10 seconds per connection.
+- The server stamps who sent each message. Only the host can address guests, and guests can only address the host.
+- A room closes 2 hours after the host opened it, or when the host leaves.
+
+## Run locally
+
+```
+pnpm exec wrangler dev -c workers/signal/wrangler.jsonc --ip 127.0.0.1 --port 8787 --local
+```
+
+Build the site with `NEXT_PUBLIC_SIGNAL_URL=http://127.0.0.1:8787`.
+
+## Deploy
+
+Without a CLI on your laptop: in the Cloudflare dashboard open Workers & Pages, Create, Import a repository, pick this repo, set the root directory to `workers/signal` and the deploy command to `npx wrangler deploy`.
+
+With the CLI: `pnpm exec wrangler login`, then `pnpm exec wrangler deploy -c workers/signal/wrangler.jsonc`.
+
+Before deploying, set `ALLOWED_ORIGINS` in `wrangler.jsonc` to the real site origin, for example `https://posestrip.pages.dev`. Then set `NEXT_PUBLIC_SIGNAL_URL` to the Worker address in the Pages build environment.
+
+## Limits
+
+There is no TURN relay, so a few strict networks cannot connect. Free-tier quotas change; check them before a large event.

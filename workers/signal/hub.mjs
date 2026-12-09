@@ -1,0 +1,56 @@
+// Rules for one shared-session room. No Cloudflare APIs here, so the rules can be unit tested.
+// A room has one host and a few guests. The server only relays small connection messages.
+// Photos never pass through it: they travel over a WebRTC data channel between the browsers.
+
+export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+export const MAX_GUESTS = 5;
+export const MAX_MESSAGE = 8 * 1024;
+export const RATE_LIMIT = { messages: 200, windowMs: 10_000 };
+export const ROOM_LIFETIME_MS = 2 * 60 * 60 * 1000;
+
+// Who may send what. The host answers guests one by one, guests only talk to the host.
+const fromGuest = new Set(["hello", "answer", "ice"]);
+const fromHost = new Set(["offer", "ice", "deny"]);
+
+// peers: [{ id, role }] currently connected. Returns null when the newcomer may join.
+export function refuse(peers, role) {
+  const host = peers.some((peer) => peer.role === "host");
+  if (role === "host") return host ? { code: 4409, reason: "Room code in use" } : null;
+  if (role !== "guest") return { code: 4400, reason: "Unknown role" };
+  if (!host) return { code: 4404, reason: "Session not found" };
+  return peers.filter((peer) => peer.role === "guest").length >= MAX_GUESTS ? { code: 4429, reason: "Session is full" } : null;
+}
+
+export function overRate(state, now) {
+  if (now - state.t > RATE_LIMIT.windowMs) return { t: now, n: 1, over: false };
+  return { t: state.t, n: state.n + 1, over: state.n + 1 > RATE_LIMIT.messages };
+}
+
+// Copies only known fields, so nothing else a client sends is ever relayed.
+function clean(message) {
+  const out = { t: message.t };
+  if (typeof message.sdp === "string" && message.sdp.length <= 6000) out.sdp = message.sdp;
+  if (message.candidate && typeof message.candidate === "object") {
+    const { candidate, sdpMid, sdpMLineIndex } = message.candidate;
+    if (typeof candidate === "string" && candidate.length <= 600) out.candidate = { candidate, sdpMid: typeof sdpMid === "string" ? sdpMid : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
+  }
+  if (typeof message.name === "string") out.name = message.name.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 24);
+  return out;
+}
+
+// Decides where one incoming text goes. Returns { to, text, closeTarget } or null to drop it.
+export function route(sender, text, peers) {
+  if (typeof text !== "string" || text.length > MAX_MESSAGE) return null;
+  let message;
+  try { message = JSON.parse(text); } catch { return null; }
+  if (!message || typeof message !== "object" || typeof message.t !== "string") return null;
+  const allowed = sender.role === "host" ? fromHost : fromGuest;
+  if (!allowed.has(message.t)) return null;
+  const body = clean(message);
+  if (sender.role === "guest") {
+    const host = peers.find((peer) => peer.role === "host");
+    return host ? { to: host.id, text: JSON.stringify({ ...body, from: sender.id }) } : null;
+  }
+  const target = peers.find((peer) => peer.role === "guest" && peer.id === message.to);
+  return target ? { to: target.id, text: JSON.stringify(body), closeTarget: message.t === "deny" } : null;
+}
