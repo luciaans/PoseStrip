@@ -179,6 +179,9 @@ html[data-theme="dark"] .mark img { filter: invert(1) hue-rotate(180deg); }
 .frames-group-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 22px; }
 .frames-group-head h2 { font: 600 clamp(20px, 2.4vw, 26px)/1.15 var(--heading); letter-spacing: -.025em; }
 .frames-group-head p { margin-top: 4px; color: var(--muted-foreground); font-size: .92rem; }
+.dev-edition-subgroup + .dev-edition-subgroup { margin-top: 40px; padding-top: 30px; border-top: 1px solid var(--border); }
+.dev-edition-subgroup .frames-group-head { margin-bottom: 18px; }
+.dev-edition-subgroup .frames-group-head h3 { font: 600 clamp(18px, 2vw, 22px)/1.15 var(--heading); letter-spacing: -.025em; }
 
 .content-page, .booth-page { min-height: calc(100svh - 178px); padding-block: 56px 88px; }
 .content-page h1, .booth-heading h1 { font: 600 clamp(34px, 4.6vw, 52px)/1.05 var(--heading); letter-spacing: -.04em; overflow-wrap: anywhere; }
