@@ -31,6 +31,104 @@ test("landing and directory work at 320px and reach the selected frame", async (
   await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
 });
 
+const eventFrames = [
+  ["wrapped-with-love", "Wrapped with Love"],
+  ["merry-christmas", "Merry Christmas"],
+  ["winter-village", "Winter Village"],
+  ["dear-2027", "Dear 2027"],
+  ["christmas-gingham", "Christmas Gingham"],
+  ["christmas-red", "Christmas Red"],
+  ["christmas-ribbon", "Christmas Ribbon"],
+  ["new-year-lights", "New Year Lights"],
+].map(([id, name]) => ({ id, name, asset: `${id}-v1`, height: 2700, rows: [574, 1343, 2112] }));
+
+test("Events follow Dev Editions and their previews fit the catalog in both themes", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Events", exact: true })).toHaveCount(0);
+  await page.goto("/frames/");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["PoseStrip Originals", "Dev Editions", "Events"]);
+  const events = page.getByRole("region", { name: "Events" });
+  const cards = events.getByRole("link");
+  await expect(cards).toHaveCount(eventFrames.length);
+  for (const [index, frame] of eventFrames.entries()) {
+    await expect(cards.nth(index)).toContainText(frame.name);
+    await expect(cards.nth(index)).toContainText(`${frame.rows.length}-cut`);
+    await expect(cards.nth(index)).toHaveAttribute("href", `/booth/?frame=${frame.id}`);
+    const preview = cards.nth(index).locator(`img[src="/frames/events/webp/${frame.asset}.webp"]`);
+    await preview.scrollIntoViewIfNeeded();
+    await expect.poll(() => preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]))
+      .toEqual([480, Math.round(frame.height * 480 / 1080)]);
+  }
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expect(cards.first()).toBeVisible();
+    }
+  }
+  await cards.first().focus();
+  await expect(cards.first()).toBeFocused();
+  await expect(cards.first()).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue(eventFrames[0].id);
+});
+
+for (const frame of eventFrames) {
+  test(`${frame.name} fits all photo slots and preserves the artwork in export`, async ({ page }) => {
+    await page.goto("/frames/");
+    await page.getByRole("link", { name: new RegExp(frame.name) }).click();
+    await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue(frame.id);
+    const photo = await syntheticPhoto(page);
+    await page.locator('input[type="file"][multiple]').setInputFiles(frame.rows.map((_, index) => ({ ...photo, name: `slot-${index}.png` })));
+    const preview = page.getByRole("img", { name: `${frame.name} strip with ${frame.rows.length} of ${frame.rows.length} photos filled` });
+    await expect.poll(() => preview.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]))
+      .toEqual([Math.round(1080 * 480 / frame.height), 480]);
+
+    for (const mode of ["png", "jpg", "story"] as const) {
+      await page.getByRole("combobox", { name: "Format", exact: true }).selectOption(mode === "jpg" ? "image/jpeg" : "image/png");
+      if (mode === "story") {
+        await page.getByRole("combobox", { name: "Size", exact: true }).selectOption("story");
+        await page.getByRole("button", { name: "Done", exact: true }).click();
+      }
+      await page.getByRole("button", { name: "Create photo strip" }).click();
+      const download = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Download photo strip" }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe(`posestrip-${frame.id}${mode === "story" ? "-story" : ""}.${mode === "jpg" ? "jpg" : "png"}`);
+      const bytes = await readFile((await file.path())!);
+      const result = await page.evaluate(async ({ base64, asset, height, rows, mode }) => {
+        const type = mode === "jpg" ? "jpeg" : "png";
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/${type};base64,${base64}`)).blob());
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+        const scale = mode === "story" ? 1520 / height : 1;
+        const slots = rows.map((y) => [360, 720].map((x) => pixel((x - 540) * scale + 540, (y - height / 2) * scale + canvas.height / 2)));
+        const probes = [[60, 110], [40, 1710], [1040, 1790]] as const;
+        const artwork = probes.map(([x, y]) => pixel(x, y));
+        const original = await createImageBitmap(await (await fetch(`/frames/events/${asset}.png`)).blob());
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(original, 0, 0);
+        original.close();
+        return { size: [canvas.width, canvas.height], slots, artwork, original: probes.map(([x, y]) => pixel(x, y)) };
+      }, { base64: bytes.toString("base64"), asset: frame.asset, height: frame.height, rows: frame.rows, mode });
+      expect(result.size).toEqual([1080, mode === "story" ? 1920 : frame.height]);
+      for (const [left, right] of result.slots) {
+        expect(left[0]).toBeGreaterThan(245);
+        expect(left[2]).toBeLessThan(10);
+        expect(right[0]).toBeLessThan(10);
+        expect(right[2]).toBeGreaterThan(245);
+      }
+      if (mode === "png") expect(result.artwork).toEqual(result.original);
+    }
+  });
+}
+
 test("uploads remain local and PNG export matches geometry, mirror and color", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (req) => {

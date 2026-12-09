@@ -18,7 +18,7 @@ import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
-import { frameById, frames, type Frame } from "@/core/frames";
+import { boothFrames, frameById, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo, type Story } from "@/core/photo";
 import { defaultStory, StoryDesigner } from "./story-designer";
 import { useDragZoom } from "./use-drag-zoom";
@@ -49,7 +49,7 @@ export function BoothRoute() {
 }
 
 function BoothSelection({ requested, campaign }: { requested: string | null; campaign?: Campaign }) {
-  const available = campaign ? frames.filter((frame) => campaign.frameIds.includes(frame.id)) : frames;
+  const available = campaign ? boothFrames.filter((frame) => campaign.frameIds.includes(frame.id)) : boothFrames;
   const [frame, setFrame] = useState(() => available.find((item) => item.id === requested) ?? available[0]);
   return <Booth frame={frame} available={available} selectFrame={setFrame} campaign={campaign} />;
 }

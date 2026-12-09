@@ -181,9 +181,9 @@ function loadAsset(src: string) {
 }
 
 export async function loadFrameAssets(frame: Frame): Promise<ReadonlyMap<string, HTMLImageElement>> {
-  const stickers = frame.stickers ?? [];
-  if (!stickers.length) return new Map();
-  const unique = [...new Set(stickers.map((sticker) => sticker.src))];
+  const sources = frame.stickers?.map((sticker) => sticker.src) ?? [];
+  if (frame.overlay) sources.push(frame.overlay.src);
+  const unique = [...new Set(sources)];
   const loaded = await Promise.all(unique.map(async (src) => [src, await loadAsset(src)] as const));
   return new Map(loaded);
 }
@@ -208,6 +208,12 @@ export function renderStrip(
     const photo = photos[index];
     if (photo) drawPhoto(ctx, photo, ...bounds);
   });
+  if (frame.overlay) {
+    const overlay = assets?.get(frame.overlay.src);
+    if (!overlay) throw new Error("Frame artwork is unavailable.");
+    ctx.drawImage(overlay, 0, 0, width, height);
+    return;
+  }
   const afterSlots = Math.max(...frame.slots.map(({ y, h }) => y + h));
   const hasStickers = Boolean(frame.stickers?.length);
   const footerY = height * (afterSlots + (1 - afterSlots) * (hasStickers ? .56 : .53));

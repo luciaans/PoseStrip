@@ -31,7 +31,8 @@ function useStoryCanvas(ref: RefObject<HTMLCanvasElement | null>, frame: Frame, 
     let active = true;
     void loadFrameAssets(frame)
       .catch(() => new Map<string, HTMLImageElement>())
-      .then((assets) => { if (active && ref.current) renderStory(ref.current, frame, photos, scale, story, assets); });
+      .then((assets) => { if (active && ref.current) renderStory(ref.current, frame, photos, scale, story, assets); })
+      .catch(() => { /* Export reports unavailable artwork when the user creates the strip. */ });
     return () => { active = false; };
   }, [ref, frame, photos, story, scale]);
 }
