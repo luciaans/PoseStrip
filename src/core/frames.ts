@@ -44,7 +44,7 @@ export const frameSchema = z.object({
 });
 
 export type Frame = z.infer<typeof frameSchema>;
-export type Slot = Frame["slots"][number];
+type Slot = Frame["slots"][number];
 
 export const frameTreatmentSymbols = { plain: "—", stars: "✦", dots: "●", checker: "▪" } satisfies Record<Frame["treatment"], string>;
 

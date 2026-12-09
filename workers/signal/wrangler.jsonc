@@ -1,0 +1,10 @@
+{
+  "name": "posestrip-signal",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  // SQLite-backed Durable Objects are available on the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Sites allowed to open a room. Replace with the real site origin before deploying.
+  "vars": { "ALLOWED_ORIGINS": "http://127.0.0.1:4173,http://localhost:3000" }
+}

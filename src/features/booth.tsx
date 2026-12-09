@@ -24,6 +24,7 @@ import { defaultStory, StoryDesigner } from "./story-designer";
 import { useDragZoom } from "./use-drag-zoom";
 import { useFloating } from "./use-floating";
 import checkIcon from "./check-icon.json";
+import { GuestBooth, SessionDialog, useHostSession } from "./shared-session";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -38,6 +39,8 @@ export function BoothRoute() {
   const params = useSearchParams();
   const slug = params.get("slug");
   const hostname = useSyncExternalStore(subscribeToHostname, browserHostname, serverHostname);
+  const room = params.get("room");
+  if (room !== null) return <GuestBooth code={room.toUpperCase()} />;
   if (slug !== null && !hostname) return <BoothSkeleton />;
   const campaign = slug && eventBoothEnabled(slug, hostname) ? campaignBySlug(slug) : undefined;
   if (slug !== null && !campaign) return <div className="content-page prose">
@@ -223,6 +226,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const videoRef = useRef<HTMLVideoElement>(null);
   const booth = useBooth(frame, videoRef, telemetry.track);
   const picker = useRef<HTMLInputElement>(null);
+  const shared = useHostSession(frame, booth.session.photos, booth.addPhoto);
   const completed = booth.session.photos.filter(Boolean).length;
   const full = completed === frame.slots.length;
   const selected = booth.session.photos[booth.session.active];
@@ -301,7 +305,10 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
+      <div className="flex flex-wrap gap-2">
+      {shared.enabled && <SessionDialog session={shared} />}
       <Button variant="outline" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); setStory(defaultStory); }}><RotateCcw data-icon="inline-start" aria-hidden /> Start over</Button>
+      </div>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">

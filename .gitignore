@@ -31,6 +31,6 @@ node_modules/
 *.pfx
 
 # Local deployment tooling state
-/.wrangler/
+**/.wrangler/
 /supabase/.branches/
 /supabase/.temp/

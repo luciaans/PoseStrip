@@ -10,7 +10,7 @@ function Logo() {
   return <Image src="/brands/posestrip/icon-v5.png" width={32} height={32} alt="" aria-hidden />;
 }
 
-export function Mark() {
+function Mark() {
   return <Link prefetch={false} href="/" className="mark" aria-label="PoseStrip home">
     <Logo />
     <span>PoseStrip</span>
@@ -50,7 +50,7 @@ export function SiteFooter() {
   </div></footer>;
 }
 
-export function SamplePhoto({ sample, sizes, eager = false }: { sample: number; sizes: string; eager?: boolean }) {
+function SamplePhoto({ sample, sizes, eager = false }: { sample: number; sizes: string; eager?: boolean }) {
   const source = `/samples/pose-${sample}`;
   // The responsive WebP files are served directly by the static export.
   // eslint-disable-next-line @next/next/no-img-element
