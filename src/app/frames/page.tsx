@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { FrameGrid } from "@/components/frame-grid";
 import { eventFrames, frames } from "@/core/frames";
 
@@ -23,16 +24,25 @@ const f1Teams = [
     ...comingSoon,
   ],
 }));
+const jumps = [
+  { href: "#originals", label: "Originals", count: originals.length },
+  { href: "#f1-dev-editions", label: "F1", count: f1Editions.length },
+  { href: "#cat-dev-editions", label: "Cats", count: catEditions.length },
+  { href: "#event-frames", label: "Events", count: eventFrames.length },
+];
 
 export default function FramesPage() {
-  return <main id="main" className="shell content-page">
+  return <main id="main" className="shell content-page frames-page">
     <p className="eyebrow">Collection</p>
     <h1>Photo booth frames</h1>
     <p className="intro">Choose a frame to open it in the booth.</p>
-    <section className="frames-group">
+    <nav className="frames-jump" aria-label="Frame collections">
+      {jumps.map(({ href, label, count }) => <a key={href} href={href}>{label} <span>{count}</span></a>)}
+    </nav>
+    <section className="frames-group" aria-labelledby="originals">
       <div className="frames-group-head">
         <div>
-          <h2>PoseStrip Originals</h2>
+          <h2 id="originals">PoseStrip Originals</h2>
           <p>Clean classic strips and Polaroid layouts.</p>
         </div>
       </div>
@@ -49,7 +59,7 @@ export default function FramesPage() {
         <div className="frames-group-head"><h3 id="f1-dev-editions">F1 Editions</h3></div>
         <div className="f1-team-groups">
           {f1Teams.map(({ name, items }) => <section className="f1-team-group" key={name} aria-label={`${name} frames`}>
-            <h4 className="f1-team-heading">{name}</h4>
+            <h4 className="f1-team-heading" style={{ "--team": items[0] && "paper" in items[0] ? items[0].paper : undefined } as CSSProperties}>{name}</h4>
             <FrameGrid items={items} columns={2} />
           </section>)}
         </div>
