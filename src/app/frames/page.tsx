@@ -6,13 +6,13 @@ export const metadata: Metadata = { title: "Photo booth frames", description: "B
 
 const originals = frames.filter((frame) => !frame.stickers?.length);
 const devEditions = frames.filter((frame) => Boolean(frame.stickers?.length));
-const f1EditionIds = new Set(["super-max", "russell-63", "leclerc-16", "hamilton-44", "piastri-81", "lando-04", "kimi-12"]);
+const f1EditionIds = new Set(["super-max", "russell-63", "leclerc-16", "hamilton-44", "piastri-81", "lando-04", "kimi-12", "hadjar-06"]);
 const catEditionIds = new Set(["meow-bouquet", "cat-club", "cat-loaf"]);
 const f1Editions = devEditions.filter((frame) => f1EditionIds.has(frame.id));
 const catEditions = devEditions.filter((frame) => catEditionIds.has(frame.id));
 const otherDevEditions = devEditions.filter((frame) => !f1EditionIds.has(frame.id) && !catEditionIds.has(frame.id));
 const f1Teams = [
-  { name: "Red Bull Racing", ids: ["super-max"], comingSoon: [{ id: "hadjar-06", name: "Hadjar #06", comingSoon: true as const }] },
+  { name: "Red Bull Racing", ids: ["super-max", "hadjar-06"], comingSoon: [] },
   { name: "Mercedes", ids: ["russell-63", "kimi-12"], comingSoon: [] },
   { name: "Ferrari", ids: ["leclerc-16", "hamilton-44"], comingSoon: [] },
   { name: "McLaren", ids: ["lando-04", "piastri-81"], comingSoon: [] },
