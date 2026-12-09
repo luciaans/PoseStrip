@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { Reveal } from "@/components/motion";
 import { SampleFrame } from "@/components/site";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,7 @@ export function FrameGrid({ items, columns = 4 }: { items: FrameGridItem[]; colu
       </div>
       : <Link prefetch={false} className="frame-card" href={`/booth/?frame=${frame.id}`}>
         <Card className="gap-0 py-0">
-          <div className="frame-stage"><SampleFrame frame={frame} offset={i} /></div>
+          <div className="frame-stage" style={{ "--tint": frame.paper } as CSSProperties}><SampleFrame frame={frame} offset={i} /></div>
           <div className="frame-caption"><strong>{frame.name}</strong><Badge variant="secondary">{frame.layout}</Badge></div>
         </Card>
       </Link>}</Reveal>

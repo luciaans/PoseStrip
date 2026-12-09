@@ -180,6 +180,19 @@ html[data-theme="dark"] .mark img { filter: invert(1) hue-rotate(180deg); }
 .frame-card:hover .sample-frame, .frame-card:focus-visible .sample-frame { transform: scale(1.035); }
 .frame-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; padding: 12px 14px; border-top: 1px solid var(--border); }
 .frame-caption strong { display: block; font-size: .92rem; font-weight: 500; }
+/* The catalog: jump links stay under the header, previews are tall and each card is tinted with its frame's paper. */
+.frames-jump { position: sticky; top: 64px; z-index: 10; display: flex; gap: 8px; margin: 24px 0 28px; padding-block: 10px; overflow-x: auto; background: var(--background); box-shadow: 0 0 0 100vmax var(--background); clip-path: inset(0 -100vmax); }
+/* Here a second bar sits under the header, so the header is solid: cards must not show through between them. */
+body:has(.frames-page) .site-header { background: var(--background); }
+.frames-jump a { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: .86rem; font-weight: 500; transition: border-color .2s; }
+.frames-jump a:hover, .frames-jump a:focus-visible { border-color: var(--foreground); }
+.frames-jump span { color: var(--faint); font: 500 .72rem var(--mono); }
+.frames-page h2[id], .frames-page h3[id] { scroll-margin-top: 140px; }
+.frames-page .frame-stage { height: clamp(300px, 36vw, 440px); padding: 18px; background: color-mix(in srgb, var(--tint, transparent) 22%, var(--muted)); }
+.frames-page .frame-stage-coming-soon { background: linear-gradient(145deg, #121f45 0 58%, #e10600 58%); }
+.frames-page .frame-stage .sample-frame { width: min(100%, 230px, calc(100cqh * var(--frame-ratio))); }
+.frames-page .f1-team-heading { display: flex; align-items: center; gap: 8px; }
+.f1-team-heading::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--team, var(--border)); }
 .frames-group + .frames-group { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--border); }
 .frames-group-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 22px; }
 .frames-group-head h2 { font: 600 clamp(20px, 2.4vw, 26px)/1.15 var(--heading); letter-spacing: -.025em; }
@@ -321,6 +334,9 @@ html[data-theme="dark"] .mark img { filter: invert(1) hue-rotate(180deg); }
   .featured-frames { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
   .f1-team-groups { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .frame-stage { height: clamp(180px, 52vw, 240px); padding: 14px; }
+  .frames-jump { top: 56px; gap: 6px; margin-block: 16px 20px; scrollbar-width: none; }
+  .frames-jump a { flex: 1 0 auto; justify-content: center; gap: 5px; padding: 0 9px; font-size: .82rem; }
+  .frames-page .frame-stage { height: clamp(260px, 80vw, 340px); padding: 10px; }
   .frame-caption { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; }
   .section-heading { flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 20px; }
   .frames-group + .frames-group { margin-top: 36px; padding-top: 28px; }
