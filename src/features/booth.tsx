@@ -301,7 +301,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
-      <Button variant="outline" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); setStory(defaultStory); }}><RotateCcw data-icon="inline-start" aria-hidden /> Start over</Button>
+      <Button variant="outline" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); if (story.image) releaseCanvas(story.image.canvas); setStory(defaultStory); }}><RotateCcw data-icon="inline-start" aria-hidden /> Start over</Button>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">
