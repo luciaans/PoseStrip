@@ -66,24 +66,30 @@ function makeFrame(id: string, name: string, layout: Frame["layout"], paper: str
 }
 
 // Every F1 Edition shares one layout, which `pnpm f1:new` also reads to cut its stickers.
-function makeF1Frame({ id, name, paper, ink = "#ffffff", accent, treatment = "checker", logo }: {
+type F1StickerRole = keyof typeof f1Layout.stickers;
+type F1StickerOverrides = Partial<Record<F1StickerRole, Partial<{ x: number; y: number; w: number; h: number; rotate: number }>>>;
+
+function makeF1Frame({ id, name, paper, ink = "#ffffff", accent, treatment = "checker", logo, stickerOverrides }: {
   id: string; name: string; paper: string; ink?: string; accent: string; treatment?: Frame["treatment"];
   logo?: { w: number; h: number }; // a name logo keeps the size it was set to
+  stickerOverrides?: F1StickerOverrides;
 }) {
   return frameSchema.parse({
     schemaVersion: 1, id, name, layout: "3-cut", canvas: f1Layout.canvas,
     slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
     paper, ink, accent, treatment,
-    stickers: Object.entries(f1Layout.stickers).map(([role, box]) => ({ src: `/frames/${id}/${role}-v1.png`, ...box, ...(role === "logo" && logo) })),
+    stickers: Object.entries(f1Layout.stickers).map(([role, box]) => ({
+      src: `/frames/${id}/${role}-v1.png`, ...box, ...stickerOverrides?.[role as F1StickerRole], ...(role === "logo" && logo),
+    })),
   });
 }
 const f1Editions = [
   makeF1Frame({ id: "super-max", name: "Maxie #03", paper: "#121f45", ink: "#ffffff", accent: "#e10600", treatment: "checker" }),
   makeF1Frame({ id: "russell-63", name: "Russell #63", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "leclerc-16", name: "Leclerc #16", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
+  makeF1Frame({ id: "leclerc-16", name: "Leclerc #16", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { helmet: { x: 0.622, y: 0.48, w: 0.426, h: 0.17 } } }),
   makeF1Frame({ id: "hamilton-44", name: "Hamilton #44", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
   makeF1Frame({ id: "piastri-81", name: "Piastri #81", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "lando-04", name: "Lando #04", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.42, h: 0.12 } }),
+  makeF1Frame({ id: "lando-04", name: "Lando #04", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.38, h: 0.11 } }),
   makeF1Frame({ id: "kimi-12", name: "Kimi #12", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
   makeF1Frame({ id: "hadjar-06", name: "Hadjar #06", paper: "#121f45", accent: "#d4f21f" }),
   // f1:new inserts new editions above this line
@@ -126,12 +132,12 @@ export const frames = [
     accent: "#2f5d8c",
     treatment: "dots",
     stickers: [
-      { src: "/frames/cat-club/cat-shades-v1.png", x: 0.02, y: 0.01, w: 0.24, h: 0.105, rotate: -6 },
-      { src: "/frames/cat-club/cat-banana-v1.png", x: 0.77, y: 0.008, w: 0.21, h: 0.12, rotate: 6 },
-      { src: "/frames/cat-club/cat-polite-v1.png", x: 0.015, y: 0.255, w: 0.22, h: 0.13, rotate: 4 },
-      { src: "/frames/cat-club/cat-thumbsup-v1.png", x: 0.74, y: 0.51, w: 0.24, h: 0.135, rotate: -5 },
-      { src: "/frames/cat-club/cat-knife-v1.png", x: 0.02, y: 0.75, w: 0.22, h: 0.115, rotate: -4 },
-      { src: "/frames/cat-club/cat-tuxedo-v1.png", x: 0.64, y: 0.82, w: 0.32, h: 0.165, rotate: 2 },
+      { src: "/frames/cat-club/cat-shades-v1.png", x: 0.03, y: 0.015, w: 0.24, h: 0.105, rotate: -3 },
+      { src: "/frames/cat-club/cat-banana-v1.png", x: 0.74, y: 0.015, w: 0.21, h: 0.12, rotate: 3 },
+      { src: "/frames/cat-club/cat-polite-v1.png", x: 0.03, y: 0.265, w: 0.22, h: 0.13, rotate: 3 },
+      { src: "/frames/cat-club/cat-thumbsup-v1.png", x: 0.72, y: 0.515, w: 0.24, h: 0.135, rotate: -3 },
+      { src: "/frames/cat-club/cat-knife-v1.png", x: 0.03, y: 0.755, w: 0.22, h: 0.115, rotate: -2 },
+      { src: "/frames/cat-club/cat-tuxedo-v1.png", x: 0.62, y: 0.805, w: 0.32, h: 0.165, rotate: 1 },
     ],
   }),
   frameSchema.parse({
