@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Business",
-  description: "Branded browser photo booths and QR experiences for events, pop-ups, and campaigns.",
-};
+export const metadata = pageMetadata("/business/", "Business", "Branded browser photo booths and QR experiences for events, pop-ups, and campaigns.");
 
 export default function BusinessPage() {
   return (
@@ -27,8 +23,12 @@ export default function BusinessPage() {
         statistics can measure anonymous session counts, completed exports, and CTA clicks without collecting any
         images or personal metadata.
       </p>
+      <h2>Event inquiries</h2>
       <p>
-        <Link prefetch={false} className="text-link" href="/demo-qr/">Try demo event QR</Link>
+        Planning an event? Email us at{" "}
+        <a className="font-medium text-foreground underline underline-offset-4" href="mailto:posestrip@gmail.com?subject=PoseStrip%20for%20Business%20-%20Inquiry">
+          posestrip@gmail.com
+        </a>.
       </p>
     </main>
   );

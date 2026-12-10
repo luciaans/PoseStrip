@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import { FrameGrid } from "@/components/frame-grid";
+import { pageMetadata } from "@/lib/seo";
 import { eventFrames, frames } from "@/core/frames";
 
-export const metadata: Metadata = { title: "Photo booth frames", description: "Browse PoseStrip Originals, Dev Editions, and frames for seasonal events." };
+export const metadata = pageMetadata("/frames/", "Photo booth frames", "Browse free photo booth frames for PoseStrip, including classic strips, Polaroids, F1, cats, and seasonal designs.");
 
 const originals = frames.filter((frame) => !frame.stickers?.length);
 const devEditions = frames.filter((frame) => Boolean(frame.stickers?.length));

@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Privacy", description: "How PoseStrip handles your camera, photos and optional event statistics." };
+export const metadata = pageMetadata("/privacy/", "Privacy", "How PoseStrip handles your camera, photos, and website analytics.");
 
 export default function PrivacyPage() {
   return <main id="main" className="shell content-page prose">
@@ -14,5 +14,7 @@ export default function PrivacyPage() {
     <p>A themed booth with statistics enabled offers a checkbox before you take or select photos. If you opt in, the booth sends a random session ID, the campaign ID, broad device type, timestamps and action or error categories. This excludes images, filenames and photo metadata. Uncheck the box to stop future events. The booth works either way.</p>
     <h2>Website requests</h2>
     <p>The hosting and statistics providers may process connection details such as IP address to deliver and protect the service.</p>
+    <h2>Website analytics</h2>
+    <p>On posestrip.web.id, we use Google Analytics to understand which pages people visit and how they found the site. Google Analytics can use cookies to measure visits. Our page view events exclude photos, filenames, and camera or editor contents.</p>
   </main>;
 }
