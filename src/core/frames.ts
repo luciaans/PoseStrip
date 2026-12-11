@@ -84,14 +84,14 @@ function makeF1Frame({ id, name, paper, ink = "#ffffff", accent, treatment = "ch
   });
 }
 const f1Editions = [
-  makeF1Frame({ id: "super-max", name: "Maxie #03", paper: "#121f45", ink: "#ffffff", accent: "#e10600", treatment: "checker" }),
+  makeF1Frame({ id: "super-max", name: "Maxie #03", paper: "#121f45", ink: "#ffffff", accent: "#e10600", treatment: "checker", stickerOverrides: { extra: { x: 0.018, y: 0.235, w: 0.28, h: 0.14 } } }),
   makeF1Frame({ id: "russell-63", name: "Russell #63", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
   makeF1Frame({ id: "leclerc-16", name: "Leclerc #16", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { helmet: { x: 0.622, y: 0.48, w: 0.426, h: 0.17 } } }),
   makeF1Frame({ id: "hamilton-44", name: "Hamilton #44", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
   makeF1Frame({ id: "piastri-81", name: "Piastri #81", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
   makeF1Frame({ id: "lando-04", name: "Lando #04", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.38, h: 0.11 } }),
-  makeF1Frame({ id: "kimi-12", name: "Kimi #12", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "hadjar-06", name: "Hadjar #06", paper: "#121f45", accent: "#d4f21f" }),
+  makeF1Frame({ id: "kimi-12", name: "Kimi #12", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
+  makeF1Frame({ id: "hadjar-06", name: "Hadjar #06", paper: "#121f45", accent: "#d4f21f", stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
   frameSchema.parse({
     schemaVersion: 1,
     id: "russappen-duo",
@@ -110,6 +110,26 @@ const f1Editions = [
       { src: "/frames/russappen-duo/cars-v1.png", x: 0.65, y: 0.475, w: 0.34, h: 0.16 },
       { src: "/frames/russappen-duo/celebration-v1.png", x: 0.02, y: 0.72, w: 0.32, h: 0.15 },
       { src: "/frames/russappen-duo/drivers-v1.png", x: 0.4, y: 0.8, w: 0.59, h: 0.23 },
+    ],
+  }),
+  frameSchema.parse({
+    schemaVersion: 1,
+    id: "lando-oscar-duo",
+    name: "Lando & Oscar",
+    layout: "3-cut",
+    canvas: f1Layout.canvas,
+    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
+    paper: "#f2c89f",
+    ink: "#18212a",
+    accent: "#b5d900",
+    treatment: "plain",
+    stickers: [
+      { src: "/frames/lando-oscar-duo/logo-v1.png", x: 0.02, y: 0.008, w: 0.34, h: 0.1 },
+      { src: "/frames/lando-oscar-duo/polaroids-v1.png", x: 0.69, y: 0.005, w: 0.3, h: 0.17 },
+      { src: "/frames/lando-oscar-duo/helmets-v1.png", x: 0.025, y: 0.25, w: 0.33, h: 0.14 },
+      { src: "/frames/lando-oscar-duo/moment-v1.png", x: 0.75, y: 0.52, w: 0.24, h: 0.2 },
+      { src: "/frames/lando-oscar-duo/ducks-v1.png", x: 0.015, y: 0.75, w: 0.3, h: 0.14 },
+      { src: "/frames/lando-oscar-duo/drivers-v1.png", x: 0.46, y: 0.798, w: 0.53, h: 0.21 },
     ],
   }),
   // f1:new inserts new editions above this line
@@ -176,8 +196,8 @@ export const frames = [
       { src: "/frames/evil-larry/larry5-v1.png", x: 0.74, y: 0.008, w: 0.24, h: 0.16, rotate: 5 },
       { src: "/frames/evil-larry/larry4-v1.png", x: 0.015, y: 0.255, w: 0.22, h: 0.15, rotate: -4 },
       { src: "/frames/evil-larry/larry3-v1.png", x: 0.75, y: 0.49, w: 0.23, h: 0.14, rotate: 5 },
-      { src: "/frames/evil-larry/larry2-v1.png", x: 0.02, y: 0.71, w: 0.25, h: 0.17, rotate: -4 },
-      { src: "/frames/evil-larry/larry1-v1.png", x: 0.64, y: 0.82, w: 0.34, h: 0.19, rotate: 2 },
+      { src: "/frames/evil-larry/larry2-v1.png", x: 0.0, y: 0.69, w: 0.32, h: 0.218, rotate: -4 },
+      { src: "/frames/evil-larry/larry1-v1.png", x: 0.625, y: 0.811, w: 0.37, h: 0.207, rotate: 2 },
     ],
   }),
   frameSchema.parse({
