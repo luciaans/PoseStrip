@@ -7,7 +7,7 @@ export const metadata = pageMetadata("/frames/", "Photo booth frames", "Browse f
 
 const originals = frames.filter((frame) => !frame.stickers?.length);
 const devEditions = frames.filter((frame) => Boolean(frame.stickers?.length));
-const f1EditionIds = new Set(["super-max", "russell-63", "leclerc-16", "hamilton-44", "piastri-81", "lando-04", "kimi-12", "hadjar-06", "russappen-duo"]);
+const f1EditionIds = new Set(["super-max", "russell-63", "leclerc-16", "hamilton-44", "piastri-81", "lando-04", "kimi-12", "hadjar-06", "russappen-duo", "lando-oscar-duo"]);
 const catEditionIds = new Set(["meow-bouquet", "cat-club", "cat-loaf", "evil-larry"]);
 const f1Editions = devEditions.filter((frame) => f1EditionIds.has(frame.id));
 const catEditions = devEditions.filter((frame) => catEditionIds.has(frame.id));
@@ -17,7 +17,7 @@ const f1Teams = [
   { name: "Mercedes", ids: ["russell-63", "kimi-12"], comingSoon: [] },
   { name: "Ferrari", ids: ["leclerc-16", "hamilton-44"], comingSoon: [] },
   { name: "McLaren", ids: ["lando-04", "piastri-81"], comingSoon: [] },
-  { name: "Driver Duos", ids: ["russappen-duo"], comingSoon: [] },
+  { name: "Driver Duos", ids: ["russappen-duo", "lando-oscar-duo"], comingSoon: [] },
 ].map(({ name, ids, comingSoon }) => ({
   name,
   items: [
