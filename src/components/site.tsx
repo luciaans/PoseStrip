@@ -53,10 +53,10 @@ export function SamplePhoto({ sample, sizes, eager = false }: { sample: number; 
   // The responsive WebP files are served directly by the static export.
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={`${source}-240.webp`} srcSet={`${source}-120.webp 120w, ${source}-240.webp 240w, ${source}.webp 520w`}
-    alt="" width={520} height={sample === 2 || sample === 3 ? 232 : 231} sizes={sizes} loading={eager ? "eager" : "lazy"} decoding="async" />;
+    alt="" width={520} height={sample === 2 || sample === 3 ? 232 : 231} sizes={sizes} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" />;
 }
 
-export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: number }) {
+export function SampleFrame({ frame, offset = 0, eager = false }: { frame: Frame; offset?: number; eager?: boolean }) {
   const footerStart = Math.max(...frame.slots.map(({ y, h }) => y + h));
   const symbol = frameTreatmentSymbols[frame.treatment];
   const ratio = frame.canvas.width / frame.canvas.height;
@@ -74,7 +74,7 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
       const sample = (index + offset) % 6;
       return <div className="sample-photo" key={index}
         style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}>
-        <SamplePhoto sample={sample} sizes={sizes} />
+        <SamplePhoto sample={sample} sizes={sizes} eager={eager && index === 0} />
       </div>;
     })}
     {frame.overlay ? <Image src={frame.overlay.preview} alt="" width={frame.canvas.width} height={frame.canvas.height}
@@ -95,8 +95,10 @@ export function SampleFrame({ frame, offset = 0 }: { frame: Frame; offset?: numb
       <img
         key={index}
         className="sample-sticker"
-        src={sticker.src}
+        src={sticker.src.replace(/^\/frames\//, "/frames/sticker-previews/").replace(/\.png$/, ".webp")}
         alt=""
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
         style={{
           left: `${sticker.x * 100}%`,
           top: `${sticker.y * 100}%`,

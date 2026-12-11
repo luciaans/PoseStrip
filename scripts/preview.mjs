@@ -12,7 +12,7 @@ const headerRules = headersFile.trim().split(/\r?\n\s*\r?\n/).map((block) => {
     return [line.slice(0, split).trim(), line.slice(split + 1).trim()];
   }))];
 });
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".txt": "text/plain", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".txt": "text/plain", ".xml": "application/xml", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 
 createServer(async (req, res) => {
   let status = 200;
