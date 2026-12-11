@@ -367,7 +367,11 @@ body:has(.frames-page) .site-header { background: var(--background); }
 }
 @media (max-width: 400px) {
   .booth-heading { align-items: flex-start; flex-direction: column; }
-  .header-nav { gap: 10px; }
+  .header-inner { flex-wrap: wrap; gap: 0; }
+  .header-controls { flex-basis: 100%; justify-content: space-between; }
+  .header-nav { border-right: 0; padding-right: 0; }
+  .frames-jump { top: 86px; }
+  .frames-page h2[id], .frames-page h3[id] { scroll-margin-top: 168px; }
   .fan-0 { width: 64px; }
   .fan-1 { width: 82px; }
   .fan-2 { width: 74px; }
