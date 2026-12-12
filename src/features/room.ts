@@ -1,5 +1,5 @@
 // Shared sessions. The host's browser keeps the strip. Guests send it photos over a WebRTC data channel,
-// and both sides send camera video for the duo photo. Both are encrypted end to end. The signal server
+// and both sides send camera video and voice for the duo photo. Both are encrypted end to end. The signal server
 // (workers/signal) only introduces the browsers.
 
 const configured = process.env.NEXT_PUBLIC_SIGNAL_URL;
@@ -99,7 +99,7 @@ export type HostEvents = {
   end(reason: string): void;
 };
 
-type HostPeer = { name: string; state: "pending" | "open"; pc?: RTCPeerConnection; channel?: RTCDataChannel; video?: RTCRtpTransceiver; queued: RTCIceCandidateInit[] };
+type HostPeer = { name: string; state: "pending" | "open"; pc?: RTCPeerConnection; channel?: RTCDataChannel; video?: RTCRtpTransceiver; audio?: RTCRtpTransceiver; queued: RTCIceCandidateInit[] };
 
 const endReasons: Record<number, string> = { 4409: "That code is already in use. Start again.", 4410: "The session expired.", 4400: "The session could not start.", 1008: "The session was closed for sending too many messages." };
 
@@ -107,6 +107,7 @@ export function openHost(code: string, events: HostEvents) {
   const socket = open(code, "host");
   const peers = new Map<string, HostPeer>();
   let latest: { info: Info; strip: Blob } | undefined;
+  let voice: MediaStreamTrack | null = null;
   let outgoing: MediaStreamTrack | null = null;
   let closed = false;
 
@@ -138,7 +139,9 @@ export function openHost(code: string, events: HostEvents) {
     peer.channel = channel;
     // Video is in the first offer, so cameras can start and stop later without a new offer.
     peer.video = pc.addTransceiver("video", { direction: "sendrecv" });
+    peer.audio = pc.addTransceiver("audio", { direction: "sendrecv" });
     void peer.video.sender.replaceTrack(outgoing);
+    void peer.audio.sender.replaceTrack(voice);
     pc.onicecandidate = ({ candidate }) => { if (candidate) send({ t: "ice", to: id, candidate: candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(id); };
     channel.onopen = () => { peer.state = "open"; view(); push(peer); };
@@ -199,13 +202,17 @@ export function openHost(code: string, events: HostEvents) {
       for (const peer of peers.values()) push(peer);
     },
     // ---- Duo photo ----
-    partnerVideo(id: string) {
-      const track = peers.get(id)?.video?.receiver.track;
-      return track ? new MediaStream([track]) : null;
+    partnerMedia(id: string) {
+      const peer = peers.get(id);
+      return peer?.video && peer.audio ? { video: new MediaStream([peer.video.receiver.track]), audio: new MediaStream([peer.audio.receiver.track]) } : null;
     },
     sendVideo(track: MediaStreamTrack | null) {
       outgoing = track;
       for (const peer of peers.values()) void peer.video?.sender.replaceTrack(track).catch(() => {});
+    },
+    sendVoice(track: MediaStreamTrack | null) {
+      voice = track;
+      for (const peer of peers.values()) void peer.audio?.sender.replaceTrack(track).catch(() => {});
     },
     broadcast(message: Control) {
       for (const peer of peers.values()) if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(message));
@@ -225,7 +232,7 @@ export type GuestEvents = {
   info(info: Info): void;
   strip(blob: Blob): void;
   result(result: PhotoResult): void;
-  video(stream: MediaStream): void;
+  media(video: MediaStream, audio: MediaStream): void;
   control(message: Control): void;
   duo(blob: Blob): void;
 };
@@ -243,7 +250,9 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
   let pc: RTCPeerConnection | undefined;
   let channel: RTCDataChannel | undefined;
   let video: RTCRtpSender | undefined;
+  let audio: RTCRtpSender | undefined;
   let outgoing: MediaStreamTrack | null = null;
+  let voice: MediaStreamTrack | null = null;
   const queued: RTCIceCandidateInit[] = [];
   let finished = false;
 
@@ -290,12 +299,16 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
         };
         await connection.setRemoteDescription({ type: "offer", sdp: message.sdp });
         for (const candidate of queued.splice(0)) await connection.addIceCandidate(candidate);
-        const transceiver = connection.getTransceivers().find((item) => item.receiver.track.kind === "video");
-        if (transceiver) {
-          transceiver.direction = "sendrecv";
-          video = transceiver.sender;
+        const find = (kind: string) => connection.getTransceivers().find((item) => item.receiver.track.kind === kind);
+        const picture = find("video");
+        const sound = find("audio");
+        if (picture && sound) {
+          picture.direction = sound.direction = "sendrecv";
+          video = picture.sender;
+          audio = sound.sender;
           await video.replaceTrack(outgoing);
-          events.video(new MediaStream([transceiver.receiver.track]));
+          await audio.replaceTrack(voice);
+          events.media(new MediaStream([picture.receiver.track]), new MediaStream([sound.receiver.track]));
         }
         await connection.setLocalDescription(await connection.createAnswer());
         send({ t: "answer", sdp: connection.localDescription!.sdp });
@@ -318,6 +331,10 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
     sendVideo(track: MediaStreamTrack | null) {
       outgoing = track;
       void video?.replaceTrack(track).catch(() => {});
+    },
+    sendVoice(track: MediaStreamTrack | null) {
+      voice = track;
+      void audio?.replaceTrack(track).catch(() => {});
     },
     send: (message: Control) => { if (channel?.readyState === "open") channel.send(JSON.stringify(message)); },
     sendPhoto: (blob: Blob) => { if (channel?.readyState === "open" && blob.size <= maxPhotoBytes) void sendBlob(channel, "photo", blob); },

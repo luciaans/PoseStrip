@@ -58,7 +58,7 @@ test("the host can decline a guest, and a wrong code is refused", async ({ brows
   await expect(lost.getByText("No session with that code. Check the code and try again.")).toBeVisible();
 });
 
-test("duo photo: both screens follow the background choice and receive the same picture", async ({ browser, page }) => {
+test("duo photo: both screens receive the same side-by-side picture", async ({ browser, page }) => {
   const code = await host(page);
   const guest = await (await browser.newContext()).newPage();
   await ask(guest, code, "Ana");
@@ -70,11 +70,13 @@ test("duo photo: both screens follow the background choice and receive the same 
   const take = guest.getByRole("button", { name: "Take duo photo" });
   await expect(take).toBeEnabled({ timeout: 20_000 });
 
-  await guest.getByRole("button", { name: "Use my background" }).click();
-  await expect(guest.getByRole("button", { name: "Use my background" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Use their background" })).toHaveAttribute("aria-pressed", "true");
   // The guest receives the host's composite as video.
   await expect.poll(() => guest.getByLabel("Duo photo preview").evaluate((video: HTMLVideoElement) => video.videoWidth)).toBeGreaterThan(0);
+
+  // Each side hears the other: the remote audio element advances only when sound arrives.
+  for (const side of [page, guest]) await expect.poll(() => side.getByTestId("duo-voice").evaluate((audio: HTMLAudioElement) => audio.currentTime), { timeout: 15_000 }).toBeGreaterThan(0);
+  await guest.getByRole("button", { name: "Mute" }).click();
+  await expect(guest.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
 
   await take.click();
   await expect(page.locator(".countdown")).toBeVisible();
@@ -97,4 +99,6 @@ test("duo photo: both screens follow the background choice and receive the same 
     return ctx.getImageData(0, 0, 8, 8).data.some((value, index) => index % 4 !== 3 && value > 16);
   })).toBe(true);
   await expect(guest.getByRole("link", { name: "Download duo photo" })).toBeVisible();
+  // Two square cells side by side.
+  expect(await page.getByAltText("Your duo photo").evaluate((image: HTMLImageElement) => image.naturalWidth / image.naturalHeight)).toBeGreaterThan(1.9);
 });

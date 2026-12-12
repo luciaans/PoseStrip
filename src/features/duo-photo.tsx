@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Camera, CameraOff, Download, Users } from "lucide-react";
-import type { ImageSegmenter } from "@mediapipe/tasks-vision";
+import { Camera, CameraOff, Download, Mic, MicOff, Users } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { createCompositor, loadSegmenter } from "./duo-compose";
+import { drawDuo } from "./duo-compose";
 import type { joinRoom } from "./room";
 import type { HostSession } from "./shared-session";
 import { cameraMessage } from "./use-booth";
 
-type Who = "host" | "guest";
 // What the host tells the guest. `combined` means both cameras are in the picture.
-export type DuoState = { t: "duo-state"; background: Who; combined: boolean; countdown: number };
+export type DuoState = { t: "duo-state"; combined: boolean; countdown: number };
 
-// The front camera of this device. It closes when the component unmounts or `open` turns false.
+// The front camera and microphone of this device. They close when the component unmounts or `open` turns false.
 function useDuoCamera(open: boolean) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState("");
@@ -27,7 +25,10 @@ function useDuoCamera(open: boolean) {
       setError("");
       try {
         if (!navigator.mediaDevices?.getUserMedia) return setError("This browser cannot open a camera. Use a current browser over HTTPS.");
-        media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        const video = { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } };
+        // Without a usable microphone the photo still works, only the talking does not.
+        media = await navigator.mediaDevices.getUserMedia({ video, audio: { echoCancellation: true, noiseSuppression: true } })
+          .catch(() => navigator.mediaDevices.getUserMedia({ video, audio: false }));
         if (live) setStream(media);
         else media.getTracks().forEach((track) => track.stop());
       } catch (reason) {
@@ -58,6 +59,34 @@ function Video({ stream, videoRef, className, label }: { stream: MediaStream | n
   return <video ref={ref} className={className} playsInline muted aria-label={label} aria-hidden={!label} />;
 }
 
+// Sends the microphone while the camera is open. Muting keeps the track, so it needs no new connection.
+function useVoice(stream: MediaStream | null, send: (track: MediaStreamTrack | null) => void) {
+  const [muted, setMuted] = useState(false);
+  const track = stream?.getAudioTracks()[0];
+  const sender = useRef(send);
+  useEffect(() => { sender.current = send; });
+  useEffect(() => {
+    if (!track) return;
+    const link = sender.current;
+    link(track);
+    return () => link(null);
+  }, [track]);
+  useEffect(() => { for (const item of stream?.getAudioTracks() ?? []) item.enabled = !muted; }, [stream, muted]);
+  return { available: Boolean(track), muted, toggle: () => setMuted((value) => !value) };
+}
+
+// The other person's voice. `unlock` retries playback after a tap, for browsers that block sound before one.
+function Voice({ stream, unlock }: { stream: MediaStream | null | undefined; unlock: unknown }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    if (audio.srcObject !== (stream ?? null)) audio.srcObject = stream ?? null;
+    if (stream) void audio.play().catch(() => { /* Retried when the duo camera opens. */ });
+  }, [stream, unlock]);
+  return <audio ref={ref} data-testid="duo-voice" />;
+}
+
 function useObjectUrl(blob: Blob | undefined) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
@@ -71,76 +100,84 @@ function useObjectUrl(blob: Blob | undefined) {
 }
 
 type CardProps = {
-  me: Who;
+  me: "host" | "guest";
   open: boolean;
   setOpen: (open: boolean) => void;
   opening: boolean;
-  background: Who;
-  choose: (who: Who) => void;
+  live: boolean;
   combined: boolean;
   countdown: number;
   shoot: () => void;
   message: string;
+  voice: ReturnType<typeof useVoice>;
   photo: Blob | undefined;
   children: ReactNode;
 };
 
-function DuoCard({ me, open, setOpen, opening, background, choose, combined, countdown, shoot, message, photo, children }: CardProps) {
+function DuoCard({ me, open, setOpen, opening, live, combined, countdown, shoot, message, voice, photo, children }: CardProps) {
   const url = useObjectUrl(photo);
-  const other: Who = me === "host" ? "guest" : "host";
-  return <section className="mt-5" aria-labelledby="duo-heading"><Card><CardContent>
+  return <section className="mt-5" aria-labelledby="duo-heading"><Card className="max-[690px]:[--card-spacing:--spacing(2.5)]"><CardContent>
     <div className="studio-title"><h2 id="duo-heading">Duo photo</h2></div>
-    <p className="status-message">Both of you in one picture: one camera is the background, the other person is cut out and placed on top.</p>
-    <div className="monitor-bezel mx-auto max-w-2xl">
-      <div className="relative grid min-h-52 place-items-center overflow-hidden rounded-[3px] bg-[#222226]">
-        {children}
-        {!open && <p className="p-6 text-center text-sm text-zinc-400">Open your duo camera to start.</p>}
-        {countdown > 0 && <div className="countdown absolute" role="status" aria-label={`${countdown} seconds to photo`}>{countdown}</div>}
+    <p className="mb-4 text-[0.83rem] text-muted-foreground">Both of you in one picture, side by side. You can talk while your duo cameras are open.</p>
+    <div className="booth-grid items-stretch">
+      <div className="min-w-0">
+        <div className="monitor-bezel">
+          <div className="monitor-bar" aria-hidden>
+            <span className={cn("monitor-status", live && "live")}>{live ? "● LIVE" : "○ STANDBY"}</span>
+            <span>{me === "host" ? "YOU | FRIEND" : "FRIEND | YOU"}</span>
+          </div>
+          <div className={cn("relative grid place-items-center overflow-hidden rounded-[3px] bg-[#222226]", combined ? "aspect-[2/1]" : "aspect-[16/10] max-[690px]:aspect-[4/3]")}>
+            {children}
+            <span className="reticle reticle-tl" aria-hidden />
+            <span className="reticle reticle-tr" aria-hidden />
+            <span className="reticle reticle-bl" aria-hidden />
+            <span className="reticle reticle-br" aria-hidden />
+            {(!open || opening) && <div className="viewfinder-empty px-6"><Users size={34} strokeWidth={1.35} aria-hidden />
+              <span>{opening ? "Opening your camera…" : "Open your duo camera to start."}</span></div>}
+            {countdown > 0 && <div className="countdown absolute" role="status" aria-label={`${countdown} seconds to photo`}>{countdown}</div>}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {open ? <Button variant="ghost" size="lg" className="grow sm:grow-0" onClick={() => setOpen(false)}><CameraOff data-icon="inline-start" aria-hidden /> Close duo camera</Button>
+            : <Button size="lg" className="flex-1 basis-48" disabled={opening} onClick={() => setOpen(true)}><Users data-icon="inline-start" aria-hidden /> Open duo camera</Button>}
+          {voice.available && <Button variant="outline" size="lg" aria-pressed={voice.muted} onClick={voice.toggle}>{voice.muted ? <MicOff data-icon="inline-start" aria-hidden /> : <Mic data-icon="inline-start" aria-hidden />} {voice.muted ? "Unmute" : "Mute"}</Button>}
+          <Button size="lg" variant={open ? "default" : "outline"} className={cn(open && "-order-1 flex-1 basis-48")} disabled={!combined || countdown > 0} onClick={shoot}><Camera data-icon="inline-start" aria-hidden /> Take duo photo</Button>
+        </div>
+        <p className="status-message empty:mt-0 empty:min-h-0" role="status">{message}</p>
+        {open && !opening && !voice.available && <p className="status-message">No microphone. Your friend cannot hear you.</p>}
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <div className="studio-title"><h3>Your shot</h3></div>
+        <div className="strip-stage flex-1 content-center gap-3 p-4 max-[690px]:min-h-40">
+          {url ? <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a blob made in the browser */}
+            <img key={url} src={url} alt="Your duo photo" className="h-auto max-h-[50dvh] w-full rounded object-contain shadow-md animate-in fade-in zoom-in-95 duration-300" />
+            <a className={cn(buttonVariants({ size: "lg" }), "w-full max-w-xs")} href={url} download="posestrip-duo.png"><Download data-icon="inline-start" aria-hidden /> Download duo photo</a>
+          </> : <p className="max-w-52 text-center text-[0.83rem] text-muted-foreground">Your duo photo will appear here.</p>}
+        </div>
       </div>
     </div>
-    <div className="booth-actions">
-      {open ? <Button variant="ghost" onClick={() => setOpen(false)}><CameraOff data-icon="inline-start" aria-hidden /> Close duo camera</Button>
-        : <Button disabled={opening} onClick={() => setOpen(true)}><Users data-icon="inline-start" aria-hidden /> Open duo camera</Button>}
-      <Button variant={background === me ? "default" : "outline"} aria-pressed={background === me} onClick={() => choose(me)}>Use my background</Button>
-      <Button variant={background === other ? "default" : "outline"} aria-pressed={background === other} onClick={() => choose(other)}>Use their background</Button>
-      <Button disabled={!combined || countdown > 0} onClick={shoot}><Camera data-icon="inline-start" aria-hidden /> Take duo photo</Button>
-    </div>
-    <p className="status-message" role="status">{message}</p>
-    {url && <div className="flex flex-col items-center gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a blob made in the browser */}
-      <img src={url} alt="Your duo photo" className="max-h-[60dvh] w-auto max-w-full rounded shadow-md" />
-      <a className={cn(buttonVariants({ variant: "outline" }))} href={url} download="posestrip-duo.png"><Download data-icon="inline-start" aria-hidden /> Download duo photo</a>
-    </div>}
   </CardContent></Card></section>;
 }
 
 export function HostDuo({ session, open, setOpen }: { session: HostSession; open: boolean; setOpen: (open: boolean) => void }) {
-  const { room, partner, partnerCamera, background, setBackground, shootRef } = session;
+  const { room, partner, partnerCamera, shootRef } = session;
   const { stream, error } = useDuoCamera(open);
-  const [segmenter, setSegmenter] = useState<ImageSegmenter>();
-  const [failed, setFailed] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [photo, setPhoto] = useState<Blob>();
   const [note, setNote] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
   const ownVideo = useRef<HTMLVideoElement>(null);
   const otherVideo = useRef<HTMLVideoElement>(null);
-  const combined = Boolean(stream && partnerCamera && segmenter);
-
-  // Loaded once, when the host opens a room.
-  useEffect(() => {
-    let live = true;
-    let loaded: ImageSegmenter | undefined;
-    loadSegmenter().then((next) => {
-      loaded = next;
-      if (live) setSegmenter(next);
-      else next.close();
-    }, () => { if (live) setFailed(true); });
-    return () => { live = false; loaded?.close(); };
-  }, []);
+  const combined = Boolean(stream && partnerCamera);
+  const voice = useVoice(stream, (track) => room.current?.sendVoice(track));
+  const [partnerVoice, setPartnerVoice] = useState<MediaStream | null>(null);
 
   useEffect(() => {
-    if (otherVideo.current) show(otherVideo.current, partner ? room.current?.partnerVideo(partner) ?? null : null);
+    const media = partner ? room.current?.partnerMedia(partner) : null;
+    if (otherVideo.current) show(otherVideo.current, media?.video ?? null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the tracks come from the connection, which lives in a ref
+    setPartnerVoice(media?.audio ?? null);
   }, [room, partner]);
 
   // The guest sees exactly what is on this canvas.
@@ -158,28 +195,25 @@ export function HostDuo({ session, open, setOpen }: { session: HostSession; open
 
   useEffect(() => {
     if (!stream) return;
-    const draw = createCompositor();
     let frame = 0;
     const tick = () => {
       const target = canvas.current;
       const own = ownVideo.current;
       const other = otherVideo.current;
       if (target && own && other) {
-        const both = partnerCamera && other.videoWidth > 0;
-        const back = both && background === "guest" ? other : own;
-        draw(target, back, both ? (back === own ? other : own) : undefined, segmenter);
+        drawDuo(target, own, partnerCamera && other.videoWidth > 0 ? other : undefined);
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [stream, segmenter, background, partnerCamera]);
+  }, [stream, partnerCamera]);
 
   // Both screens follow this message, including a guest who has just joined.
   const peerCount = session.peers.filter((peer) => peer.state === "open").length;
   useEffect(() => {
-    room.current?.broadcast({ t: "duo-state", background, combined, countdown } satisfies DuoState);
-  }, [room, background, combined, countdown, peerCount]);
+    room.current?.broadcast({ t: "duo-state", combined, countdown } satisfies DuoState);
+  }, [room, combined, countdown, peerCount]);
 
   useEffect(() => {
     shootRef.current = () => {
@@ -204,22 +238,22 @@ export function HostDuo({ session, open, setOpen }: { session: HostSession; open
   }, [room, countdown, combined]);
 
   const message = error || note
-    || (failed ? "Background removal could not load. Check your connection and start the session again."
-      : !segmenter ? "Loading background removal…"
-      : !partner ? "Waiting for your friend to join."
+    || (!partner ? "Waiting for your friend to join."
       : !partnerCamera ? "Waiting for your friend to open their duo camera."
       : !stream ? "Your friend is ready. Open your duo camera." : "");
 
-  return <DuoCard me="host" open={open} setOpen={setOpen} opening={open && !stream && !error} background={background} choose={setBackground} combined={combined} countdown={countdown} shoot={() => shootRef.current()} message={message} photo={photo}>
+  return <DuoCard me="host" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} countdown={countdown} shoot={() => shootRef.current()} message={message} voice={voice} photo={photo}>
+    <Voice stream={partnerVoice} unlock={stream} />
     <Video stream={stream} videoRef={ownVideo} className="sr-only" />
     <video ref={otherVideo} className="sr-only" playsInline muted aria-hidden />
-    <canvas ref={canvas} className={cn("h-auto max-h-[60dvh] w-auto max-w-full", !stream && "hidden")} role="img" aria-label="Duo photo preview" />
+    <canvas ref={canvas} className={cn("absolute inset-0 size-full object-contain", !stream && "hidden")} role="img" aria-label="Duo photo preview" />
   </DuoCard>;
 }
 
-export function GuestDuo({ room, remote, state, photo, open, setOpen }: { room: RefObject<ReturnType<typeof joinRoom> | undefined>; remote: MediaStream | undefined; state: DuoState | undefined; photo: Blob | undefined; open: boolean; setOpen: (open: boolean) => void }) {
+export function GuestDuo({ room, remote, state, photo, open, setOpen }: { room: RefObject<ReturnType<typeof joinRoom> | undefined>; remote: { video: MediaStream; audio: MediaStream } | undefined; state: DuoState | undefined; photo: Blob | undefined; open: boolean; setOpen: (open: boolean) => void }) {
   const { stream, error } = useDuoCamera(open);
   const combined = Boolean(state?.combined && stream);
+  const voice = useVoice(stream, (track) => room.current?.sendVoice(track));
 
   useEffect(() => {
     if (!stream) return;
@@ -234,10 +268,11 @@ export function GuestDuo({ room, remote, state, photo, open, setOpen }: { room: 
 
   const message = error || (!stream ? "" : !state?.combined ? "Waiting for the host's duo camera. Until then you see only yourself." : "");
 
-  return <DuoCard me="guest" open={open} setOpen={setOpen} opening={open && !stream && !error} background={state?.background ?? "host"} choose={(who) => room.current?.send({ t: "background", who })} combined={combined} countdown={state?.countdown ?? 0} shoot={() => room.current?.send({ t: "shoot" })} message={message} photo={photo}>
+  return <DuoCard me="guest" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} countdown={state?.countdown ?? 0} shoot={() => room.current?.send({ t: "shoot" })} message={message} voice={voice} photo={photo}>
+    <Voice stream={remote?.audio} unlock={stream} />
     {stream && <>
-      <Video stream={remote} className={cn("max-h-[60dvh] w-full object-contain", !combined && "hidden")} label="Duo photo preview" />
-      {!combined && <Video stream={stream} className="max-h-[60dvh] w-full -scale-x-100 object-contain" label="Your duo camera" />}
+      <Video stream={remote?.video} className={cn("absolute inset-0 size-full object-contain", !combined && "hidden")} label="Duo photo preview" />
+      {!combined && <Video stream={stream} className="absolute inset-0 size-full -scale-x-100 object-contain" label="Your duo camera" />}
     </>}
   </DuoCard>;
 }

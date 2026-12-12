@@ -4,7 +4,6 @@ node_modules/
 /.swc/
 /out/
 /public/frames/sticker-previews/
-/public/mediapipe/wasm/
 /next-env.d.ts
 *.tsbuildinfo
 

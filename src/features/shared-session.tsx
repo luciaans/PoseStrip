@@ -42,7 +42,6 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
   const room = useRef<ReturnType<typeof openHost> | undefined>(undefined);
   const add = useRef(addPhoto);
   // Duo photo. The partner is the first guest who connected.
-  const [background, setBackground] = useState<"host" | "guest">("host");
   const [cameraOn, setCameraOn] = useState<string>();
   const shootRef = useRef<() => void>(() => {});
   const partner = peers.find((peer) => peer.state === "open")?.id;
@@ -57,7 +56,6 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     setCode(undefined);
     setPeers([]);
     setReady(false);
-    setBackground("host");
     setCameraOn(undefined);
   }, []);
 
@@ -78,7 +76,6 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
       control: (id, message) => {
         if (id !== partnerRef.current) return;
         if (message.t === "camera") setCameraOn(message.on === true ? id : undefined);
-        if (message.t === "background" && (message.who === "host" || message.who === "guest")) setBackground(message.who);
         if (message.t === "shoot") shootRef.current();
       },
       end: (reason) => { stop(); setError(reason); },
@@ -99,7 +96,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     return () => { live = false; clearTimeout(timer); };
   }, [ready, frame, photos]);
 
-  return { enabled: Boolean(signalOrigin), room, partner, partnerCamera: Boolean(partner) && cameraOn === partner, background, setBackground, shootRef, code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
+  return { enabled: Boolean(signalOrigin), room, partner, partnerCamera: Boolean(partner) && cameraOn === partner, shootRef, code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
 }
 
 export type HostSession = ReturnType<typeof useHostSession>;
@@ -178,7 +175,7 @@ export function GuestBooth({ code }: { code: string }) {
   const [strip, setStrip] = useState<string>();
   const [note, setNote] = useState("");
   const room = useRef<ReturnType<typeof joinRoom> | undefined>(undefined);
-  const [remote, setRemote] = useState<MediaStream>();
+  const [remote, setRemote] = useState<{ video: MediaStream; audio: MediaStream }>();
   const [duo, setDuo] = useState<DuoState>();
   const [duoPhoto, setDuoPhoto] = useState<Blob>();
   const [duoOpen, setDuoOpen] = useState(false);
@@ -216,7 +213,7 @@ export function GuestBooth({ code }: { code: string }) {
       info: setInfo,
       strip: (blob) => setStrip(URL.createObjectURL(blob)),
       result: (result) => setNote(result === "added" ? "Photo added to the strip." : result === "full" ? "The strip is full." : "The host could not use that photo."),
-      video: setRemote,
+      media: (video, audio) => setRemote({ video, audio }),
       control: (message) => { if (message.t === "duo-state") setDuo(message as unknown as DuoState); },
       duo: setDuoPhoto,
     });
