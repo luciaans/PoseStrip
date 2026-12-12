@@ -275,15 +275,18 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
 
   const closeFullscreen = () => { setFullscreen(false); setEditing(false); };
 
-  const editPanel = <Dialog open={Boolean(editing && selected && !cameraOpen && !busy)} onOpenChange={(open) => { if (!open) setEditing(false); }} disablePointerDismissal>
+  const editPanel = <Dialog open={Boolean(editing && selected && !cameraOpen && !busy)} onOpenChange={(open) => { if (!open) setEditing(false); }}>
     {selected && <DialogContent showCloseButton={false} style={floating.style}
+      backdropProps={fullscreen ? { forceRender: true, className: "bg-transparent" } : undefined}
       className="top-auto left-auto block translate-x-0 translate-y-0 overflow-y-auto transition-none min-[691px]:right-[min(var(--right),calc(100vw-var(--width)))] min-[691px]:bottom-(--bottom) min-[691px]:max-h-[calc(100dvh-var(--bottom)-0.5rem)] min-[691px]:w-(--width) sm:max-w-[calc(100%-1rem)] max-[690px]:inset-x-0 max-[690px]:bottom-0 max-[690px]:max-h-[75dvh] max-[690px]:w-full max-[690px]:max-w-none max-[690px]:rounded-b-none">
       <button type="button" aria-label="Resize editor" tabIndex={-1} className="absolute top-0 left-0 size-5 cursor-nwse-resize touch-none rounded-tl-xl max-[690px]:hidden" data-resize {...floating.handlers}>
         <span className="absolute top-1.5 left-1.5 size-2 border-t-2 border-l-2 border-input" aria-hidden />
       </button>
-      <div className="studio-title touch-none select-none min-[691px]:cursor-move" {...floating.handlers}>
-        <DialogTitle>Edit photo {booth.session.active + 1}</DialogTitle>
-        <DialogClose render={<Button variant="outline" size="icon-sm" aria-label="Close editor" />}><X aria-hidden /></DialogClose>
+      <div className="studio-title">
+        <DialogTitle className="flex flex-1 items-center self-stretch select-none min-[691px]:touch-none min-[691px]:cursor-move" {...floating.handlers}>
+          Edit photo {booth.session.active + 1}
+        </DialogTitle>
+        <DialogClose render={<Button variant="outline" size="icon" className="size-11" aria-label="Close editor" />}><X aria-hidden /></DialogClose>
       </div>
       <div className="editor-layout">
         <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />

@@ -41,7 +41,7 @@ export function SiteFooter() {
       </p>
     </Reveal>
     <Reveal delay={.1}><nav aria-label="Footer">
-      <Link prefetch={false} href="/business/">Business</Link>
+      <a href="https://www.instagram.com/posestrip/" target="_blank" rel="noopener noreferrer">Instagram</a>
       <Link prefetch={false} href="/privacy/">Privacy</Link>
       <Link prefetch={false} href="/terms/">Terms</Link>
     </nav></Reveal>
