@@ -22,6 +22,7 @@ export function SiteHeader() {
     <Reveal><Mark /></Reveal>
     <Reveal className="header-controls" delay={.08}>
       <HeaderNav />
+      <span className="header-divider" aria-hidden />
       <ThemeToggle />
     </Reveal>
   </div></header>;
