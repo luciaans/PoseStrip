@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Frame } from "@/core/frames";
-import { decodePhoto, defaultEdit, loadFrameAssets, renderStory, type Backdrop, type Photo, type Story } from "@/core/photo";
+import { decodePhoto, defaultEdit, loadFrameAssets, renderStory, releaseCanvas, type Backdrop, type Photo, type Story } from "@/core/photo";
 import type { EditChange } from "./use-booth";
 import { useDragZoom } from "./use-drag-zoom";
 
@@ -77,6 +77,7 @@ function StoryBody({ frame, photos, story, change, close }: Props) {
     try {
       const photo = await decodePhoto(file);
       setError("");
+      if (story.image) releaseCanvas(story.image.canvas);
       change((current) => ({ ...current, image: { ...photo, edit: defaultEdit } }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "That image could not be opened.");
@@ -108,7 +109,7 @@ function StoryBody({ frame, photos, story, change, close }: Props) {
               onValueChange={(next) => editImage({ zoom: Array.isArray(next) ? next[0] : next as number })} /></div>
             <label className="check-label"><Checkbox checked={image.edit.fit === "contain"} onCheckedChange={(whole) => editImage({ fit: whole ? "contain" : "cover", zoom: 1, x: 0, y: 0 })} /> Show whole image</label>
             <p className="status-message">Drag the preview to move the image. Pinch or scroll to zoom.</p>
-            <Button variant="ghost" onClick={() => change((current) => ({ ...current, image: undefined }))}>Remove image</Button>
+            <Button variant="ghost" onClick={() => { releaseCanvas(image.canvas); change((current) => ({ ...current, image: undefined })); }}>Remove image</Button>
           </>}
           {/* The color is only visible without an image, or around a whole image. */}
           {(!image || image.edit.fit === "contain") && <div className="color-picker">

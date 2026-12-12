@@ -436,7 +436,32 @@ test("mouse wheel and two-finger pinch zoom the editor preview", async ({ page, 
   await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(1.5);
 });
 
-test("full screen strip edits photos and Escape closes the editor before the view", async ({ page }) => {
+test("the editor closes with X and an outside click after capturing and uploading", async ({ page, context }) => {
+  await context.grantPermissions(["camera"]);
+  await page.goto("/booth/?frame=cherry-pop");
+  await page.getByRole("button", { name: "Open camera" }).click();
+  await page.getByRole("button", { name: "Timer off" }).click();
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(page.getByText("Photo 1 captured.")).toBeVisible();
+  const file = await syntheticPhoto(page);
+  await page.locator('input[type="file"][multiple]').setInputFiles([file, file]);
+  await expect(page.getByText("2 photos added.")).toBeVisible();
+
+  const edit = page.getByRole("button", { name: "Edit photo 2" });
+  const editor = page.getByRole("dialog", { name: "Edit photo 2" });
+  await edit.click();
+  await editor.getByRole("checkbox", { name: "Mirror photo" }).check();
+  await editor.getByRole("button", { name: "Close editor" }).click();
+  await expect(editor).toBeHidden();
+
+  await edit.click();
+  await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toBeChecked();
+  await page.mouse.click(10, 100);
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole("button", { name: "Create photo strip" })).toBeEnabled();
+});
+
+test("full screen strip stays open when Escape or an outside click closes the editor", async ({ page }) => {
   await page.goto("/booth/?frame=after-hours");
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Zoom: view strip full screen" }).click();
@@ -460,6 +485,11 @@ test("full screen strip edits photos and Escape closes the editor before the vie
   expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe("hidden");
   await page.keyboard.press("Escape");
   await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toHaveCount(0);
+  await expect(full).toBeVisible();
+  await full.getByRole("button", { name: "Edit photo 1" }).click();
+  await expect(editor.getByRole("checkbox", { name: "Mirror photo" })).toBeChecked();
+  await page.mouse.click(10, 100);
+  await expect(editor).toBeHidden();
   await expect(full).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(full).toHaveCount(0);

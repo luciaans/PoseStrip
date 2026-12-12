@@ -3,6 +3,7 @@ node_modules/
 /.next/
 /.swc/
 /out/
+/public/frames/sticker-previews/
 /next-env.d.ts
 *.tsbuildinfo
 

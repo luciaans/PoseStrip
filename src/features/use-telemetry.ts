@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Campaign } from "@/core/campaigns";
-import { type BoothEvent } from "../../supabase/functions/_shared/telemetry";
+import type { BoothEvent } from "../../supabase/functions/_shared/telemetry";
 
 const configuredEndpoint = process.env.NEXT_PUBLIC_TELEMETRY_URL;
 function endpoint() {

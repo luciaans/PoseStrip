@@ -6,7 +6,14 @@ import { HeroStrip, Reveal } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { homeDescription, homeTitle, pageMetadata } from "@/lib/seo";
 import { frameById, frames } from "@/core/frames";
+
+export const metadata = {
+  ...pageMetadata("/", homeTitle, homeDescription),
+  title: { absolute: homeTitle },
+  verification: { google: "YhvTcopoPLZrgB_vxQTofvR4nS-Qfay1eaensyHVWU4" },
+};
 
 export default function Home() {
   const heroStrips = ["meow-bouquet", "cat-loaf", "cat-club"].map((id) => frameById(id)!);
@@ -31,7 +38,7 @@ export default function Home() {
       <div className="strip-fan" role="img" aria-label="Three sample PoseStrip photo strips">
         {heroStrips.map((frame, index) => (
           <HeroStrip className={`fan-item fan-${index}`} key={frame.id} index={index}>
-            <SampleFrame frame={frame} offset={index} />
+            <SampleFrame frame={frame} offset={index} eager={index === 1} />
           </HeroStrip>
         ))}
       </div>

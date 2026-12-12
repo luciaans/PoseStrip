@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Terms of use", description: "Terms for using the PoseStrip photo booth." };
+export const metadata = pageMetadata("/terms/", "Terms of use", "Terms for using the PoseStrip photo booth.");
 
 export default function TermsPage() {
   return <main id="main" className="shell content-page prose">

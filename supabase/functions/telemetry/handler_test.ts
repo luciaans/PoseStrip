@@ -4,7 +4,7 @@ const origin = "https://preview.example";
 const defaultOptions = {
   origins: new Set([origin]),
   campaigns: new Set(["demo-001"]),
-  ingest: () => Promise.resolve("accepted" as const),
+  ingest: (_event: unknown, _source: string) => Promise.resolve("accepted" as const),
 };
 const event = {
   event_id: "180cfad4-82df-454d-9bdb-c41880a76ac4",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import f1Layout from "./f1-layout.json";
 
 const dimension = z.number().int().min(160).max(3600);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -64,6 +65,76 @@ function makeFrame(id: string, name: string, layout: Frame["layout"], paper: str
   return frameSchema.parse({ schemaVersion: 1, id, name, layout, ...layouts[layout], paper, ink, accent, treatment });
 }
 
+// Every F1 Edition shares one layout, which `pnpm f1:new` also reads to cut its stickers.
+type F1StickerRole = keyof typeof f1Layout.stickers;
+type F1StickerOverrides = Partial<Record<F1StickerRole, Partial<{ x: number; y: number; w: number; h: number; rotate: number }>>>;
+
+function makeF1Frame({ id, name, paper, ink = "#ffffff", accent, treatment = "checker", logo, stickerOverrides }: {
+  id: string; name: string; paper: string; ink?: string; accent: string; treatment?: Frame["treatment"];
+  logo?: { w: number; h: number }; // a name logo keeps the size it was set to
+  stickerOverrides?: F1StickerOverrides;
+}) {
+  return frameSchema.parse({
+    schemaVersion: 1, id, name, layout: "3-cut", canvas: f1Layout.canvas,
+    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
+    paper, ink, accent, treatment,
+    stickers: Object.entries(f1Layout.stickers).map(([role, box]) => ({
+      src: `/frames/${id}/${role}-v1.png`, ...box, ...stickerOverrides?.[role as F1StickerRole], ...(role === "logo" && logo),
+    })),
+  });
+}
+const f1Editions = [
+  makeF1Frame({ id: "super-max", name: "Maxie #03", paper: "#121f45", ink: "#ffffff", accent: "#e10600", treatment: "checker", stickerOverrides: { extra: { x: 0.018, y: 0.235, w: 0.28, h: 0.14 } } }),
+  makeF1Frame({ id: "russell-63", name: "Russell #63", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
+  makeF1Frame({ id: "leclerc-16", name: "Leclerc #16", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { helmet: { x: 0.622, y: 0.48, w: 0.426, h: 0.17 } } }),
+  makeF1Frame({ id: "hamilton-44", name: "Hamilton #44", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
+  makeF1Frame({ id: "piastri-81", name: "Piastri #81", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
+  makeF1Frame({ id: "lando-04", name: "Lando #04", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.38, h: 0.11 } }),
+  makeF1Frame({ id: "kimi-12", name: "Kimi #12", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
+  makeF1Frame({ id: "hadjar-06", name: "Hadjar #06", paper: "#121f45", accent: "#d4f21f", stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
+  frameSchema.parse({
+    schemaVersion: 1,
+    id: "russappen-duo",
+    name: "Russtappen",
+    layout: "3-cut",
+    canvas: f1Layout.canvas,
+    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
+    paper: "#c0d8d4",
+    ink: "#102b43",
+    accent: "#00b9ae",
+    treatment: "plain",
+    stickers: [
+      { src: "/frames/russappen-duo/logo-v1.png", x: 0.025, y: 0.012, w: 0.32, h: 0.1 },
+      { src: "/frames/russappen-duo/polaroids-v1.png", x: 0.62, y: 0.008, w: 0.36, h: 0.16 },
+      { src: "/frames/russappen-duo/helmets-v1.png", x: 0.01, y: 0.245, w: 0.34, h: 0.14 },
+      { src: "/frames/russappen-duo/cars-v1.png", x: 0.65, y: 0.475, w: 0.34, h: 0.16 },
+      { src: "/frames/russappen-duo/celebration-v1.png", x: 0.02, y: 0.72, w: 0.32, h: 0.15 },
+      { src: "/frames/russappen-duo/drivers-v1.png", x: 0.4, y: 0.8, w: 0.59, h: 0.23 },
+    ],
+  }),
+  frameSchema.parse({
+    schemaVersion: 1,
+    id: "lando-oscar-duo",
+    name: "Lando & Oscar",
+    layout: "3-cut",
+    canvas: f1Layout.canvas,
+    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
+    paper: "#f2c89f",
+    ink: "#18212a",
+    accent: "#b5d900",
+    treatment: "plain",
+    stickers: [
+      { src: "/frames/lando-oscar-duo/logo-v1.png", x: 0.02, y: 0.008, w: 0.34, h: 0.1 },
+      { src: "/frames/lando-oscar-duo/polaroids-v1.png", x: 0.69, y: 0.005, w: 0.3, h: 0.17 },
+      { src: "/frames/lando-oscar-duo/helmets-v1.png", x: 0.025, y: 0.25, w: 0.33, h: 0.14 },
+      { src: "/frames/lando-oscar-duo/moment-v1.png", x: 0.75, y: 0.52, w: 0.24, h: 0.2 },
+      { src: "/frames/lando-oscar-duo/ducks-v1.png", x: 0.015, y: 0.75, w: 0.3, h: 0.14 },
+      { src: "/frames/lando-oscar-duo/drivers-v1.png", x: 0.46, y: 0.798, w: 0.53, h: 0.21 },
+    ],
+  }),
+  // f1:new inserts new editions above this line
+];
+
 export const frames = [
   makeFrame("after-hours", "After Hours", "4-cut", "#242027", "#fff3e3", "#ff784a", "stars"),
   makeFrame("paper-trail", "Paper Trail", "4-cut", "#fff4e3", "#31251e", "#d85037", "plain"),
@@ -101,38 +172,38 @@ export const frames = [
     accent: "#2f5d8c",
     treatment: "dots",
     stickers: [
-      { src: "/frames/cat-club/cat-shades-v1.png", x: 0.02, y: 0.01, w: 0.24, h: 0.105, rotate: -6 },
-      { src: "/frames/cat-club/cat-banana-v1.png", x: 0.77, y: 0.008, w: 0.21, h: 0.12, rotate: 6 },
-      { src: "/frames/cat-club/cat-polite-v1.png", x: 0.015, y: 0.255, w: 0.22, h: 0.13, rotate: 4 },
-      { src: "/frames/cat-club/cat-thumbsup-v1.png", x: 0.74, y: 0.51, w: 0.24, h: 0.135, rotate: -5 },
-      { src: "/frames/cat-club/cat-knife-v1.png", x: 0.02, y: 0.75, w: 0.22, h: 0.115, rotate: -4 },
-      { src: "/frames/cat-club/cat-tuxedo-v1.png", x: 0.64, y: 0.82, w: 0.32, h: 0.165, rotate: 2 },
+      { src: "/frames/cat-club/cat-shades-v1.png", x: 0.03, y: 0.015, w: 0.24, h: 0.105, rotate: -3 },
+      { src: "/frames/cat-club/cat-banana-v1.png", x: 0.7, y: 0.015, w: 0.27, h: 0.14, rotate: 3 },
+      { src: "/frames/cat-club/cat-polite-v1.png", x: 0.03, y: 0.265, w: 0.22, h: 0.13, rotate: 3 },
+      { src: "/frames/cat-club/cat-thumbsup-v1.png", x: 0.72, y: 0.515, w: 0.24, h: 0.135, rotate: -3 },
+      { src: "/frames/cat-club/cat-knife-v1.png", x: 0.03, y: 0.755, w: 0.22, h: 0.115, rotate: -2 },
+      { src: "/frames/cat-club/cat-tuxedo-v1.png", x: 0.62, y: 0.805, w: 0.32, h: 0.165, rotate: 1 },
     ],
   }),
   frameSchema.parse({
     schemaVersion: 1,
-    id: "super-max",
-    name: "Maxie #03",
+    id: "evil-larry",
+    name: "Evil Larry",
     layout: "3-cut",
     canvas: { width: 1000, height: 2500 },
     slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#121f45",
-    ink: "#ffffff",
-    accent: "#e10600",
-    treatment: "checker",
+    paper: "#201b24",
+    ink: "#f4efe6",
+    accent: "#d34a55",
+    treatment: "plain",
     stickers: [
-      { src: "/frames/super-max/max-logo-v4.png", x: 0.02, y: 0.008, w: 0.5, h: 0.105, rotate: -4 },
-      { src: "/frames/super-max/max-portrait-white-v1.png", x: 0.7, y: 0.005, w: 0.28, h: 0.135, rotate: 4 },
-      { src: "/frames/super-max/max-cat-trophy-v1.png", x: 0.008, y: 0.235, w: 0.27, h: 0.145, rotate: -4 },
-      { src: "/frames/super-max/max-helmet-v1.png", x: 0.69, y: 0.495, w: 0.29, h: 0.135, rotate: 4 },
-      { src: "/frames/super-max/max-portrait-v1.png", x: 0.015, y: 0.725, w: 0.25, h: 0.138, rotate: -6 },
-      { src: "/frames/super-max/max-victory-v4.png", x: 0.49, y: 0.84, w: 0.48, h: 0.15, rotate: 0 },
+      { src: "/frames/evil-larry/larry6-v1.png", x: 0.015, y: 0.008, w: 0.25, h: 0.12, rotate: -4 },
+      { src: "/frames/evil-larry/larry5-v1.png", x: 0.74, y: 0.008, w: 0.24, h: 0.16, rotate: 5 },
+      { src: "/frames/evil-larry/larry4-v1.png", x: 0.015, y: 0.255, w: 0.22, h: 0.15, rotate: -4 },
+      { src: "/frames/evil-larry/larry3-v1.png", x: 0.75, y: 0.49, w: 0.23, h: 0.14, rotate: 5 },
+      { src: "/frames/evil-larry/larry2-v1.png", x: 0.0, y: 0.69, w: 0.32, h: 0.218, rotate: -4 },
+      { src: "/frames/evil-larry/larry1-v1.png", x: 0.625, y: 0.811, w: 0.37, h: 0.207, rotate: 2 },
     ],
   }),
   frameSchema.parse({
     schemaVersion: 1,
     id: "cat-loaf",
-    name: "Cat Loaf",
+    name: "Bread Cat",
     layout: "3-cut",
     canvas: { width: 1000, height: 2500 },
     slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
@@ -149,90 +220,11 @@ export const frames = [
       { src: "/frames/cat-loaf/loaf-white-v1.png", x: 0.6, y: 0.835, w: 0.35, h: 0.15, rotate: 3 },
     ],
   }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "russell-63",
-    name: "Russell #63",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#6ce7d3",
-    ink: "#092b28",
-    accent: "#007a73",
-    treatment: "checker",
-    stickers: [
-      { src: "/frames/russell-63/gr-logo-v2.png", x: 0.02, y: 0.008, w: 0.36, h: 0.105, rotate: -4 },
-      { src: "/frames/russell-63/gr-strawberry-v1.png", x: 0.69, y: 0.005, w: 0.29, h: 0.145, rotate: 4 },
-      { src: "/frames/russell-63/gr-portrait-v1.png", x: 0.008, y: 0.235, w: 0.27, h: 0.15, rotate: -4 },
-      { src: "/frames/russell-63/gr-helmet-v2.png", x: 0.69, y: 0.5, w: 0.29, h: 0.135, rotate: 5 },
-      { src: "/frames/russell-63/gr-tongue-v1.png", x: 0.01, y: 0.72, w: 0.27, h: 0.145, rotate: -5 },
-      { src: "/frames/russell-63/gr-tpose-v2.png", x: 0.48, y: 0.825, w: 0.49, h: 0.165, rotate: 0 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "leclerc-16",
-    name: "Leclerc #16",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#c9141d",
-    ink: "#ffffff",
-    accent: "#fff200",
-    treatment: "checker",
-    stickers: [
-      { src: "/frames/leclerc-16/cl-logo-v1.png", x: 0.02, y: 0.008, w: 0.36, h: 0.105, rotate: -4 },
-      { src: "/frames/leclerc-16/cl-portrait-v1.png", x: 0.69, y: 0.005, w: 0.29, h: 0.14, rotate: 4 },
-      { src: "/frames/leclerc-16/cl-banana-v1.png", x: 0.008, y: 0.23, w: 0.26, h: 0.15, rotate: -5 },
-      { src: "/frames/leclerc-16/cl-helmet-v1.png", x: 0.69, y: 0.5, w: 0.29, h: 0.13, rotate: 5 },
-      { src: "/frames/leclerc-16/cl-stars-v1.png", x: 0.008, y: 0.715, w: 0.27, h: 0.15, rotate: -4 },
-      { src: "/frames/leclerc-16/cl-victory-v1.png", x: 0.5, y: 0.83, w: 0.46, h: 0.16, rotate: 0 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "piastri-81",
-    name: "Piastri #81",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#ff8000",
-    ink: "#141416",
-    accent: "#0090d0",
-    treatment: "checker",
-    stickers: [
-      { src: "/frames/piastri-81/op-logo-v2.png", x: 0.02, y: 0.008, w: 0.36, h: 0.105, rotate: -4 },
-      { src: "/frames/piastri-81/op-portrait-v1.png", x: 0.69, y: 0.005, w: 0.29, h: 0.14, rotate: 4 },
-      { src: "/frames/piastri-81/op-croissant-v1.png", x: 0.008, y: 0.235, w: 0.27, h: 0.145, rotate: -4 },
-      { src: "/frames/piastri-81/op-helmet-v1.png", x: 0.69, y: 0.5, w: 0.29, h: 0.13, rotate: 5 },
-      { src: "/frames/piastri-81/op-cringe-v1.png", x: 0.008, y: 0.72, w: 0.26, h: 0.145, rotate: -4 },
-      { src: "/frames/piastri-81/op-victory-v1.png", x: 0.5, y: 0.83, w: 0.46, h: 0.16, rotate: 0 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "kimi-12",
-    name: "Kimi #12",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#6ce7d3",
-    ink: "#092b28",
-    accent: "#007a73",
-    treatment: "checker",
-    stickers: [
-      { src: "/frames/kimi-12/ka-logo-v1.png", x: 0.02, y: 0.008, w: 0.36, h: 0.105, rotate: -4 },
-      { src: "/frames/kimi-12/ka-bow-v1.png", x: 0.69, y: 0.005, w: 0.29, h: 0.15, rotate: 4 },
-      { src: "/frames/kimi-12/ka-labubu-v3.png", x: 0.008, y: 0.235, w: 0.26, h: 0.16, rotate: -4 },
-      { src: "/frames/kimi-12/ka-helmet-v1.png", x: 0.69, y: 0.5, w: 0.29, h: 0.13, rotate: 5 },
-      { src: "/frames/kimi-12/ka-celebration-v3.png", x: 0.54, y: 0.815, w: 0.44, h: 0.175, rotate: -5 },
-      { src: "/frames/kimi-12/ka-italian-v3.png", x: 0.01, y: 0.715, w: 0.26, h: 0.15, rotate: 0 },
-    ],
-  }),
   makeFrame("sunday-grid", "Sunday Grid", "2×2", "#f4dc88", "#3a2822", "#9a502d", "checker"),
   makeFrame("match-point", "Match Point", "2×2", "#cbdca5", "#233723", "#517455", "dots"),
   makeFrame("instant-classic", "Instant Classic", "Polaroid", "#fbf0df", "#372624", "#c54732", "plain"),
   makeFrame("night-market", "Night Market", "Polaroid", "#7d3040", "#fff5df", "#f4ae82", "checker"),
+  ...f1Editions,
 ];
 
 const eventCanvas = { width: 1080, height: 2700 };

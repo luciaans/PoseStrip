@@ -16,7 +16,7 @@ begin
   update booth_private.ingest_budget set hits = hits - 1
   where bucket = date_trunc('minute', now()) - interval '1 minute';
 
-  if has_function_privilege('anon', 'public.ingest_booth_event(jsonb)', 'execute')
+  if has_function_privilege('anon', 'public.ingest_booth_event(jsonb,text)', 'execute')
     or has_function_privilege('authenticated', 'public.booth_aggregate_report(text,timestamptz,timestamptz)', 'execute') then
     raise exception 'public role can execute a restricted function';
   end if;
@@ -35,10 +35,17 @@ begin
     raise exception 'incorrect aggregation';
   end if;
 
-  for counter in 1..234 loop
-    perform public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid()));
+  for counter in 1..100 loop
+    perform public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid()), 'flood');
   end loop;
-  if public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid())) <> 'limited' then
+  if public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid()), 'flood') <> 'limited' then
+    raise exception 'source budget was not enforced';
+  end if;
+
+  for counter in 1..134 loop
+    perform public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid()), 'spread-' || counter);
+  end loop;
+  if public.ingest_booth_event(body || jsonb_build_object('event_id', gen_random_uuid()), 'extra') <> 'limited' then
     raise exception 'budget was not enforced';
   end if;
 end;

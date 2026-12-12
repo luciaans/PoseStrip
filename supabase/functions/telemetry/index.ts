@@ -9,12 +9,12 @@ const secret = keyMap ? (JSON.parse(keyMap) as Record<string, string>).default :
 const legacy = secret ? undefined : Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 Deno.serve((req) => handleTelemetry(req, {
   origins, campaigns,
-  async ingest(event) {
+  async ingest(event, source) {
     if (!base || !(secret || legacy)) throw new Error("Collector is not configured");
     const headers: Record<string, string> = { "Content-Type": "application/json", apikey: (secret ?? legacy)! };
     if (legacy) headers.Authorization = `Bearer ${legacy}`;
     const response = await fetch(new URL("/rest/v1/rpc/ingest_booth_event", base), {
-      method: "POST", headers, body: JSON.stringify({ p: event }), signal: AbortSignal.timeout(3000),
+      method: "POST", headers, body: JSON.stringify({ p: event, p_source: source }), signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) throw new Error("Collector storage unavailable");
     const result = await response.json();
