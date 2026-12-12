@@ -6,5 +6,5 @@
   // SQLite-backed Durable Objects are available on the free plan.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   // Sites allowed to open a room. Replace with the real site origin before deploying.
-  "vars": { "ALLOWED_ORIGINS": "https://posestrip.web.id,http://127.0.0.1:4173,http://localhost:3000" }
+  "vars": { "ALLOWED_ORIGINS": "https://posestrip.web.id,https://pose-strip-git-dev-lucians-projects-d0fc28d4.vercel.app,http://127.0.0.1:4173,http://localhost:3000" }
 }
