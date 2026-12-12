@@ -1,5 +1,6 @@
 // Shared sessions. The host's browser keeps the strip. Guests send it photos over a WebRTC data channel,
-// which is encrypted end to end. The signal server (workers/signal) only introduces the browsers.
+// and both sides send camera video for the duo photo. Both are encrypted end to end. The signal server
+// (workers/signal) only introduces the browsers.
 
 const configured = process.env.NEXT_PUBLIC_SIGNAL_URL;
 function origin() {
@@ -22,6 +23,8 @@ const iceServers = [{ urls: "stun:stun.cloudflare.com:3478" }];
 const chunkSize = 16 * 1024;
 const maxPhotoBytes = 3 * 1024 * 1024;
 const maxStripBytes = 1024 * 1024;
+// A duo photo is a PNG of at most 1280px on its long side.
+const maxDuoBytes = 8 * 1024 * 1024;
 
 export type Info = { name: string; filled: number; total: number };
 export type PhotoResult = "added" | "full" | "invalid";
@@ -29,7 +32,17 @@ export type PeerView = { id: string; name: string; state: "pending" | "open" };
 
 // ---- Sending and receiving an image in pieces: a JSON header, then raw chunks. ----
 
-async function sendBlob(channel: RTCDataChannel, kind: "photo" | "strip", blob: Blob) {
+type ImageKind = "photo" | "strip" | "duo";
+
+// One image at a time per channel. Two images with interleaved chunks would break the receiver.
+const sending = new WeakMap<RTCDataChannel, Promise<void>>();
+function sendBlob(channel: RTCDataChannel, kind: ImageKind, blob: Blob) {
+  const next = (sending.get(channel) ?? Promise.resolve()).then(() => sendChunks(channel, kind, blob)).catch(() => {});
+  sending.set(channel, next);
+  return next;
+}
+
+async function sendChunks(channel: RTCDataChannel, kind: ImageKind, blob: Blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (channel.readyState !== "open") return;
   channel.send(JSON.stringify({ t: kind, size: bytes.length }));
@@ -44,14 +57,14 @@ async function sendBlob(channel: RTCDataChannel, kind: "photo" | "strip", blob: 
 type Control = { t: string; [key: string]: unknown };
 
 // Returns a message handler. `limits` says how large each kind of image may be. Anything unexpected makes it call `fail`.
-function receiver(limits: Partial<Record<"photo" | "strip", number>>, handlers: { image(kind: "photo" | "strip", blob: Blob): void; control(message: Control): void; fail(): void }) {
-  let current: { kind: "photo" | "strip"; size: number; got: number; parts: ArrayBuffer[] } | null = null;
+function receiver(limits: Partial<Record<ImageKind, number>>, handlers: { image(kind: ImageKind, blob: Blob): void; control(message: Control): void; fail(): void }) {
+  let current: { kind: ImageKind; size: number; got: number; parts: ArrayBuffer[] } | null = null;
   return (data: unknown) => {
     if (typeof data === "string") {
       let message: Control;
       try { message = JSON.parse(data); } catch { return handlers.fail(); }
       if (!message || typeof message.t !== "string") return handlers.fail();
-      if (message.t === "photo" || message.t === "strip") {
+      if (message.t === "photo" || message.t === "strip" || message.t === "duo") {
         const limit = limits[message.t];
         const size = message.size;
         if (current || !limit || typeof size !== "number" || !Number.isInteger(size) || size < 1 || size > limit) return handlers.fail();
@@ -67,7 +80,7 @@ function receiver(limits: Partial<Record<"photo" | "strip", number>>, handlers: 
     if (current.got === current.size) {
       const done = current;
       current = null;
-      handlers.image(done.kind, new Blob(done.parts, { type: "image/jpeg" }));
+      handlers.image(done.kind, new Blob(done.parts, { type: done.kind === "duo" ? "image/png" : "image/jpeg" }));
     }
   };
 }
@@ -82,10 +95,11 @@ export type HostEvents = {
   ready(): void;
   change(peers: PeerView[]): void;
   photo(id: string, blob: Blob): Promise<PhotoResult>;
+  control(id: string, message: Control): void;
   end(reason: string): void;
 };
 
-type HostPeer = { name: string; state: "pending" | "open"; pc?: RTCPeerConnection; channel?: RTCDataChannel; queued: RTCIceCandidateInit[] };
+type HostPeer = { name: string; state: "pending" | "open"; pc?: RTCPeerConnection; channel?: RTCDataChannel; video?: RTCRtpTransceiver; queued: RTCIceCandidateInit[] };
 
 const endReasons: Record<number, string> = { 4409: "That code is already in use. Start again.", 4410: "The session expired.", 4400: "The session could not start.", 1008: "The session was closed for sending too many messages." };
 
@@ -93,6 +107,7 @@ export function openHost(code: string, events: HostEvents) {
   const socket = open(code, "host");
   const peers = new Map<string, HostPeer>();
   let latest: { info: Info; strip: Blob } | undefined;
+  let outgoing: MediaStreamTrack | null = null;
   let closed = false;
 
   const view = () => events.change([...peers].map(([id, peer]) => ({ id, name: peer.name, state: peer.state })));
@@ -121,6 +136,9 @@ export function openHost(code: string, events: HostEvents) {
     channel.binaryType = "arraybuffer";
     peer.pc = pc;
     peer.channel = channel;
+    // Video is in the first offer, so cameras can start and stop later without a new offer.
+    peer.video = pc.addTransceiver("video", { direction: "sendrecv" });
+    void peer.video.sender.replaceTrack(outgoing);
     pc.onicecandidate = ({ candidate }) => { if (candidate) send({ t: "ice", to: id, candidate: candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(id); };
     channel.onopen = () => { peer.state = "open"; view(); push(peer); };
@@ -130,7 +148,7 @@ export function openHost(code: string, events: HostEvents) {
       image: (_kind, blob) => {
         void events.photo(id, blob).then((result) => { if (channel.readyState === "open") channel.send(JSON.stringify({ t: "result", result })); });
       },
-      control: () => {},
+      control: (message) => events.control(id, message),
       fail: () => drop(id),
     });
     await pc.setLocalDescription(await pc.createOffer());
@@ -180,6 +198,21 @@ export function openHost(code: string, events: HostEvents) {
       latest = { info, strip };
       for (const peer of peers.values()) push(peer);
     },
+    // ---- Duo photo ----
+    partnerVideo(id: string) {
+      const track = peers.get(id)?.video?.receiver.track;
+      return track ? new MediaStream([track]) : null;
+    },
+    sendVideo(track: MediaStreamTrack | null) {
+      outgoing = track;
+      for (const peer of peers.values()) void peer.video?.sender.replaceTrack(track).catch(() => {});
+    },
+    broadcast(message: Control) {
+      for (const peer of peers.values()) if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(message));
+    },
+    sendDuo(blob: Blob) {
+      for (const peer of peers.values()) if (peer.channel?.readyState === "open" && blob.size <= maxDuoBytes) void sendBlob(peer.channel, "duo", blob);
+    },
     stop,
   };
 }
@@ -192,6 +225,9 @@ export type GuestEvents = {
   info(info: Info): void;
   strip(blob: Blob): void;
   result(result: PhotoResult): void;
+  video(stream: MediaStream): void;
+  control(message: Control): void;
+  duo(blob: Blob): void;
 };
 
 const guestReasons: Record<number, string> = {
@@ -206,6 +242,8 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
   const socket = open(code, "guest");
   let pc: RTCPeerConnection | undefined;
   let channel: RTCDataChannel | undefined;
+  let video: RTCRtpSender | undefined;
+  let outgoing: MediaStreamTrack | null = null;
   const queued: RTCIceCandidateInit[] = [];
   let finished = false;
 
@@ -235,9 +273,10 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
         connection.ondatachannel = ({ channel: opened }) => {
           channel = opened;
           opened.binaryType = "arraybuffer";
-          const receive = receiver({ strip: maxStripBytes }, {
-            image: (_kind, blob) => events.strip(blob),
+          const receive = receiver({ strip: maxStripBytes, duo: maxDuoBytes }, {
+            image: (kind, blob) => kind === "duo" ? events.duo(blob) : events.strip(blob),
             control: (control) => {
+              events.control(control);
               if (control.t === "info" && typeof control.name === "string" && typeof control.filled === "number" && typeof control.total === "number") {
                 events.info({ name: control.name, filled: control.filled, total: control.total });
               }
@@ -251,6 +290,13 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
         };
         await connection.setRemoteDescription({ type: "offer", sdp: message.sdp });
         for (const candidate of queued.splice(0)) await connection.addIceCandidate(candidate);
+        const transceiver = connection.getTransceivers().find((item) => item.receiver.track.kind === "video");
+        if (transceiver) {
+          transceiver.direction = "sendrecv";
+          video = transceiver.sender;
+          await video.replaceTrack(outgoing);
+          events.video(new MediaStream([transceiver.receiver.track]));
+        }
         await connection.setLocalDescription(await connection.createAnswer());
         send({ t: "answer", sdp: connection.localDescription!.sdp });
       }
@@ -269,6 +315,11 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
 
   return {
     live: () => channel?.readyState === "open",
+    sendVideo(track: MediaStreamTrack | null) {
+      outgoing = track;
+      void video?.replaceTrack(track).catch(() => {});
+    },
+    send: (message: Control) => { if (channel?.readyState === "open") channel.send(JSON.stringify(message)); },
     sendPhoto: (blob: Blob) => { if (channel?.readyState === "open" && blob.size <= maxPhotoBytes) void sendBlob(channel, "photo", blob); },
     leave: () => { finished = true; pc?.close(); socket.close(); },
   };

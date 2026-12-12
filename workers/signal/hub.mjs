@@ -1,10 +1,12 @@
 // Rules for one shared-session room. No Cloudflare APIs here, so the rules can be unit tested.
 // A room has one host and a few guests. The server only relays small connection messages.
-// Photos never pass through it: they travel over a WebRTC data channel between the browsers.
+// Photos and video never pass through it: they travel over WebRTC between the browsers.
 
 export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 export const MAX_GUESTS = 5;
-export const MAX_MESSAGE = 8 * 1024;
+// An offer with video codecs is several times larger than a data-channel-only offer.
+export const MAX_MESSAGE = 32 * 1024;
+const MAX_SDP = 24_000;
 export const RATE_LIMIT = { messages: 200, windowMs: 10_000 };
 export const ROOM_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
@@ -29,7 +31,7 @@ export function overRate(state, now) {
 // Copies only known fields, so nothing else a client sends is ever relayed.
 function clean(message) {
   const out = { t: message.t };
-  if (typeof message.sdp === "string" && message.sdp.length <= 6000) out.sdp = message.sdp;
+  if (typeof message.sdp === "string" && message.sdp.length <= MAX_SDP) out.sdp = message.sdp;
   if (message.candidate && typeof message.candidate === "object") {
     const { candidate, sdpMid, sdpMLineIndex } = message.candidate;
     if (typeof candidate === "string" && candidate.length <= 600) out.candidate = { candidate, sdpMid: typeof sdpMid === "string" ? sdpMid : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };

@@ -5,5 +5,5 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "next-env.d.ts", ".taste-skill/**", "test-results/**", "**/.wrangler/**"]),
+  globalIgnores([".next/**", "out/**", "next-env.d.ts", ".taste-skill/**", "test-results/**", "**/.wrangler/**", "public/mediapipe/**"]),
 ]);

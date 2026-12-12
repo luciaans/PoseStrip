@@ -15,6 +15,7 @@ import { frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Photo } from "@/core/photo";
 import { cleanCode, joinRoom, newCode, openHost, signalOrigin, validCode, type GuestState, type Info, type PeerView, type PhotoResult } from "./room";
 import { useBooth } from "./use-booth";
+import { GuestDuo, type DuoState } from "./duo-photo";
 
 const guestCountdown = 3;
 
@@ -40,6 +41,13 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
   const [error, setError] = useState("");
   const room = useRef<ReturnType<typeof openHost> | undefined>(undefined);
   const add = useRef(addPhoto);
+  // Duo photo. The partner is the first guest who connected.
+  const [background, setBackground] = useState<"host" | "guest">("host");
+  const [cameraOn, setCameraOn] = useState<string>();
+  const shootRef = useRef<() => void>(() => {});
+  const partner = peers.find((peer) => peer.state === "open")?.id;
+  const partnerRef = useRef(partner);
+  useEffect(() => { partnerRef.current = partner; });
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => { add.current = addPhoto; });
 
@@ -49,6 +57,8 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     setCode(undefined);
     setPeers([]);
     setReady(false);
+    setBackground("host");
+    setCameraOn(undefined);
   }, []);
 
   const start = useCallback(() => {
@@ -64,6 +74,12 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
         const job = queue.current.then(() => add.current(new File([blob], "guest.jpg", { type: "image/jpeg" })));
         queue.current = job.catch(() => undefined);
         return job;
+      },
+      control: (id, message) => {
+        if (id !== partnerRef.current) return;
+        if (message.t === "camera") setCameraOn(message.on === true ? id : undefined);
+        if (message.t === "background" && (message.who === "host" || message.who === "guest")) setBackground(message.who);
+        if (message.t === "shoot") shootRef.current();
       },
       end: (reason) => { stop(); setError(reason); },
     });
@@ -83,7 +99,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     return () => { live = false; clearTimeout(timer); };
   }, [ready, frame, photos]);
 
-  return { enabled: Boolean(signalOrigin), code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
+  return { enabled: Boolean(signalOrigin), room, partner, partnerCamera: Boolean(partner) && cameraOn === partner, background, setBackground, shootRef, code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
 }
 
 export type HostSession = ReturnType<typeof useHostSession>;
@@ -162,6 +178,10 @@ export function GuestBooth({ code }: { code: string }) {
   const [strip, setStrip] = useState<string>();
   const [note, setNote] = useState("");
   const room = useRef<ReturnType<typeof joinRoom> | undefined>(undefined);
+  const [remote, setRemote] = useState<MediaStream>();
+  const [duo, setDuo] = useState<DuoState>();
+  const [duoPhoto, setDuoPhoto] = useState<Blob>();
+  const [duoOpen, setDuoOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const sink = useCallback((photo: Photo) => {
@@ -196,6 +216,9 @@ export function GuestBooth({ code }: { code: string }) {
       info: setInfo,
       strip: (blob) => setStrip(URL.createObjectURL(blob)),
       result: (result) => setNote(result === "added" ? "Photo added to the strip." : result === "full" ? "The strip is full." : "The host could not use that photo."),
+      video: setRemote,
+      control: (message) => { if (message.t === "duo-state") setDuo(message as unknown as DuoState); },
+      duo: setDuoPhoto,
     });
   }
 
@@ -208,6 +231,10 @@ export function GuestBooth({ code }: { code: string }) {
     setInfo(undefined);
     setStrip(undefined);
     setNote("");
+    setRemote(undefined);
+    setDuo(undefined);
+    setDuoPhoto(undefined);
+    setDuoOpen(false);
   }
 
   const back = <Link className={cn(buttonVariants({ variant: "outline" }))} href="/booth/">Open your own booth</Link>;
@@ -258,7 +285,7 @@ export function GuestBooth({ code }: { code: string }) {
         <div className="booth-actions">
           {phase === "countdown" ? <Button onClick={booth.cancelCountdown}>Cancel countdown</Button> :
             cameraOpen ? <Button disabled={!booth.ready} onClick={() => { setNote(""); booth.capture(guestCountdown); }}><Camera data-icon="inline-start" aria-hidden /> Take photo</Button> :
-            <Button disabled={phase === "permission"} onClick={() => void booth.startCamera()}><Camera data-icon="inline-start" aria-hidden /> Open camera</Button>}
+            <Button disabled={phase === "permission"} onClick={() => { setDuoOpen(false); void booth.startCamera(); }}><Camera data-icon="inline-start" aria-hidden /> Open camera</Button>}
           {(cameraOpen || phase === "permission") && <Button variant="ghost" onClick={booth.stop}><CameraOff data-icon="inline-start" aria-hidden /> Close camera</Button>}
         </div>
         <p className="status-message" role="status">{booth.message || note}</p>
@@ -269,5 +296,6 @@ export function GuestBooth({ code }: { code: string }) {
         {strip ? <img src={strip} alt={`${info?.name ?? "Host"} strip with ${info?.filled ?? 0} of ${info?.total ?? 0} photos`} className="mx-auto max-h-[60dvh] w-auto rounded shadow-md" /> : <p className="status-message">Waiting for the host&apos;s strip…</p>}
       </CardContent></Card></section>
     </div>
+    <GuestDuo room={room} remote={remote} state={duo} photo={duoPhoto} open={duoOpen} setOpen={(next) => { if (next) booth.stop(); setDuoOpen(next); }} />
   </div>;
 }

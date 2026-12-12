@@ -1,12 +1,12 @@
 # PoseStrip signal server
 
-A Cloudflare Worker with one Durable Object per shared session. It only introduces browsers to each other. Photos never pass through it: they travel over an encrypted WebRTC data channel.
+A Cloudflare Worker with one Durable Object per shared session. It only introduces browsers to each other. Photos and duo camera video never pass through it: they travel over encrypted WebRTC connections between the browsers.
 
 ## Rules it enforces
 
 - Room codes are 8 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
 - Only origins listed in `ALLOWED_ORIGINS` (`wrangler.jsonc`) can open a room.
-- One host per code, at most 5 guests, messages up to 8 KB, 200 messages per 10 seconds per connection.
+- One host per code, at most 5 guests, messages up to 32 KB, 200 messages per 10 seconds per connection.
 - The server stamps who sent each message. Only the host can address guests, and guests can only address the host.
 - A room closes 2 hours after the host opened it, or when the host leaves.
 

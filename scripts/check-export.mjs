@@ -21,6 +21,7 @@ function allowed(path) {
   if (top === "samples") return /^samples\/pose-[0-5](?:-120|-240)?\.webp$/.test(path);
   if (top === "frames" && path.endsWith(".webp")) return /^frames\/(?:events\/webp\/[a-z0-9-]+|sticker-previews\/[a-z0-9/-]+)-v[1-9]\d*\.webp$/.test(path);
   if (top === "frames" && path.endsWith(".png")) return /^frames\/[a-z0-9/-]+-v[1-9]\d*\.png$/.test(path);
+  if (top === "mediapipe") return /^mediapipe\/(?:selfie_segmenter\.tflite|wasm\/vision_wasm(?:_nosimd)?_internal\.(?:js|wasm))$/.test(path);
   if (top === "brands") return /^brands\/[a-z0-9/-]+-v[1-9]\d*\.png$/.test(path);
   if (["_headers", "robots.txt", "sitemap.xml", "favicon.ico", "404.html", "404/index.html"].includes(path)) return true;
   const routeFile = /^(?:index\.(?:html|txt)|__next\.[A-Za-z0-9._-]+\.txt)$/;

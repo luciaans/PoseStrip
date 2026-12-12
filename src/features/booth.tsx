@@ -24,6 +24,7 @@ import { defaultStory, StoryDesigner } from "./story-designer";
 import { useDragZoom } from "./use-drag-zoom";
 import { useFloating } from "./use-floating";
 import checkIcon from "./check-icon.json";
+import { HostDuo } from "./duo-photo";
 import { GuestBooth, SessionDialog, useHostSession } from "./shared-session";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
@@ -249,6 +250,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
   const floating = useFloating();
+  const [duoOpen, setDuoOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   // Plain successes show as a short pill. Anything else, errors included, stays below the buttons.
   const added = /^(\d+ photos? added|Photo \d+ captured)\.$/.test(booth.message);
@@ -260,7 +262,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     return () => { cancelAnimationFrame(start); clearTimeout(timer); };
   }, [booth.message]);
 
-  function openCamera() { setEditing(false); telemetry.start(); void booth.startCamera(); }
+  // One camera user at a time: some phones mute the first stream when a second one starts.
+  function openCamera() { setDuoOpen(false); setEditing(false); telemetry.start(); void booth.startCamera(); }
 
   function editPhoto(index: number) {
     if (cameraOpen) booth.stop();
@@ -420,6 +423,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     </div>
 
     <div role="status">{added && <span className="toast" key={booth.message}><CheckIcon />{booth.message}</span>}</div>
+
+    {shared.code && <HostDuo session={shared} open={duoOpen} setOpen={(next) => { if (next) booth.stop(); setDuoOpen(next); }} />}
 
     {vertical && designing && <StoryDesigner frame={frame} photos={booth.session.photos} story={story} change={changeStory} close={() => setDesigning(false)} />}
 

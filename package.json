@@ -7,8 +7,8 @@
     "node": "^24.0.0 || ^26.0.0"
   },
   "scripts": {
-    "dev": "node scripts/prepare-sticker-previews.mjs && next dev",
-    "build": "node scripts/prepare-sticker-previews.mjs && next build && node scripts/csp-signal.mjs",
+    "dev": "node scripts/prepare-sticker-previews.mjs && node scripts/prepare-mediapipe.mjs && next dev",
+    "build": "node scripts/prepare-sticker-previews.mjs && node scripts/prepare-mediapipe.mjs && next build && node scripts/csp-signal.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lottie-web": "^5.13.0",

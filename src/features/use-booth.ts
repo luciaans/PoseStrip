@@ -62,7 +62,7 @@ function reducer(state: Session, action: SessionAction): Session {
   }
 }
 
-function cameraMessage(error: unknown) {
+export function cameraMessage(error: unknown) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "Camera access was blocked. Allow it in your browser settings or upload photos.";
   if (name === "NotFoundError") return "No camera was found. You can upload photos instead.";

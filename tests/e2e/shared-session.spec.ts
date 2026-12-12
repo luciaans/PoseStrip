@@ -57,3 +57,44 @@ test("the host can decline a guest, and a wrong code is refused", async ({ brows
   await ask(lost, code === "ABCD2345" ? "ZZZZ2222" : "ABCD2345", "Eve").catch(() => {});
   await expect(lost.getByText("No session with that code. Check the code and try again.")).toBeVisible();
 });
+
+test("duo photo: both screens follow the background choice and receive the same picture", async ({ browser, page }) => {
+  const code = await host(page);
+  const guest = await (await browser.newContext()).newPage();
+  await ask(guest, code, "Ana");
+  await page.getByRole("button", { name: "Allow" }).click();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Open duo camera" }).click();
+  await guest.getByRole("button", { name: "Open duo camera" }).click();
+  const take = guest.getByRole("button", { name: "Take duo photo" });
+  await expect(take).toBeEnabled({ timeout: 20_000 });
+
+  await guest.getByRole("button", { name: "Use my background" }).click();
+  await expect(guest.getByRole("button", { name: "Use my background" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Use their background" })).toHaveAttribute("aria-pressed", "true");
+  // The guest receives the host's composite as video.
+  await expect.poll(() => guest.getByLabel("Duo photo preview").evaluate((video: HTMLVideoElement) => video.videoWidth)).toBeGreaterThan(0);
+
+  await take.click();
+  await expect(page.locator(".countdown")).toBeVisible();
+  await expect(guest.locator(".countdown")).toBeVisible();
+  const read = async (side: Page) => {
+    const image = side.getByAltText("Your duo photo");
+    await expect(image).toBeVisible({ timeout: 15_000 });
+    return image.evaluate(async (element: HTMLImageElement) => {
+      const bytes = await (await fetch(element.src)).arrayBuffer();
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).join(",");
+    });
+  };
+  expect(await read(guest)).toBe(await read(page));
+  // The fake camera is colourful, so a black photo means a camera feeding the canvas is not playing.
+  expect(await page.getByAltText("Your duo photo").evaluate((image: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0, 8, 8);
+    return ctx.getImageData(0, 0, 8, 8).data.some((value, index) => index % 4 !== 3 && value > 16);
+  })).toBe(true);
+  await expect(guest.getByRole("link", { name: "Download duo photo" })).toBeVisible();
+});
