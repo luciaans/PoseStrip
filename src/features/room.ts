@@ -114,12 +114,37 @@ export function openHost(code: string, events: HostEvents) {
   const view = () => events.change([...peers].map(([id, peer]) => ({ id, name: peer.name, state: peer.state })));
   const send = (message: object) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
+  // Guests are connected only to the host, so the host mixes for each one: its own voice plus the other guests'.
+  let mixer: AudioContext | undefined;
+  const wires: AudioNode[] = [];
+  function routeVoices() {
+    for (const node of wires.splice(0)) node.disconnect();
+    const talking = [...peers.values()].filter((peer) => peer.audio);
+    for (const peer of talking) {
+      let track = voice;
+      if (talking.length > 1) {
+        mixer ??= new AudioContext();
+        void mixer.resume();
+        const out = mixer.createMediaStreamDestination();
+        for (const source of [voice, ...talking.filter((other) => other !== peer).map((other) => other.audio!.receiver.track)]) {
+          if (!source) continue;
+          const node = mixer.createMediaStreamSource(new MediaStream([source]));
+          node.connect(out);
+          wires.push(node);
+        }
+        track = out.stream.getAudioTracks()[0];
+      }
+      void peer.audio!.sender.replaceTrack(track).catch(() => {});
+    }
+  }
+
   function drop(id: string) {
     const peer = peers.get(id);
     if (!peer) return;
     peers.delete(id);
     peer.channel?.close();
     peer.pc?.close();
+    routeVoices();
     view();
   }
 
@@ -141,7 +166,7 @@ export function openHost(code: string, events: HostEvents) {
     peer.video = pc.addTransceiver("video", { direction: "sendrecv" });
     peer.audio = pc.addTransceiver("audio", { direction: "sendrecv" });
     void peer.video.sender.replaceTrack(outgoing);
-    void peer.audio.sender.replaceTrack(voice);
+    routeVoices();
     pc.onicecandidate = ({ candidate }) => { if (candidate) send({ t: "ice", to: id, candidate: candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(id); };
     channel.onopen = () => { peer.state = "open"; view(); push(peer); };
@@ -190,6 +215,8 @@ export function openHost(code: string, events: HostEvents) {
   function stop() {
     closed = true;
     for (const id of [...peers.keys()]) drop(id);
+    void mixer?.close();
+    mixer = undefined;
     socket.close();
   }
 
@@ -202,7 +229,7 @@ export function openHost(code: string, events: HostEvents) {
       for (const peer of peers.values()) push(peer);
     },
     // ---- Duo photo ----
-    partnerMedia(id: string) {
+    guestMedia(id: string) {
       const peer = peers.get(id);
       return peer?.video && peer.audio ? { video: new MediaStream([peer.video.receiver.track]), audio: new MediaStream([peer.audio.receiver.track]) } : null;
     },
@@ -212,10 +239,10 @@ export function openHost(code: string, events: HostEvents) {
     },
     sendVoice(track: MediaStreamTrack | null) {
       voice = track;
-      for (const peer of peers.values()) void peer.audio?.sender.replaceTrack(track).catch(() => {});
+      routeVoices();
     },
-    broadcast(message: Control) {
-      for (const peer of peers.values()) if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(message));
+    broadcast(message: (id: string) => Control) {
+      for (const [id, peer] of peers) if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(message(id)));
     },
     sendDuo(blob: Blob) {
       for (const peer of peers.values()) if (peer.channel?.readyState === "open" && blob.size <= maxDuoBytes) void sendBlob(peer.channel, "duo", blob);

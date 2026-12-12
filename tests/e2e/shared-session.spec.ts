@@ -58,13 +58,15 @@ test("the host can decline a guest, and a wrong code is refused", async ({ brows
   await expect(lost.getByText("No session with that code. Check the code and try again.")).toBeVisible();
 });
 
-test("duo photo: both screens receive the same side-by-side picture", async ({ browser, page }) => {
+test("duo photo: both screens receive the same picture", async ({ browser, page }) => {
   const code = await host(page);
   const guest = await (await browser.newContext()).newPage();
   await ask(guest, code, "Ana");
   await page.getByRole("button", { name: "Allow" }).click();
   await page.keyboard.press("Escape");
 
+  await page.getByRole("button", { name: "Duo photo", exact: true }).click();
+  await guest.getByRole("button", { name: "Duo photo", exact: true }).click();
   await page.getByRole("button", { name: "Open duo camera" }).click();
   await guest.getByRole("button", { name: "Open duo camera" }).click();
   const take = guest.getByRole("button", { name: "Take duo photo" });
@@ -102,4 +104,48 @@ test("duo photo: both screens receive the same side-by-side picture", async ({ b
   // The picture also lands in the host's strip, and the guest sees the new count.
   await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
   await expect(guest.getByText(/^1 \/ 4$/)).toBeVisible();
+});
+
+test("group photo: three people, guests hear each other, and places can be swapped", async ({ browser, page }) => {
+  const code = await host(page);
+  const guests: Page[] = [];
+  for (const name of ["Ana", "Budi"]) {
+    const guest = await (await browser.newContext()).newPage();
+    await ask(guest, code, name);
+    await page.getByRole("button", { name: "Allow" }).click();
+    guests.push(guest);
+  }
+  await page.keyboard.press("Escape");
+  for (const side of [page, ...guests]) {
+    await side.getByRole("button", { name: "Duo photo", exact: true }).click();
+    await side.getByRole("button", { name: "Open duo camera" }).click();
+  }
+  for (const side of [page, ...guests]) await expect(side.getByText("3 IN THE PICTURE")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Stacked" }).click();
+  await page.getByRole("button", { name: "2. Ana" }).click();
+  await page.getByRole("button", { name: "3. Budi" }).click();
+  await expect(page.getByRole("button", { name: "2. Budi" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "3. Ana" })).toBeVisible();
+
+  // With the host muted, the only thing Ana can hear is Budi, mixed by the host. The fake microphone beeps.
+  await page.getByRole("button", { name: "Mute" }).click();
+  await expect.poll(() => guests[0].getByTestId("duo-voice").evaluate(async (audio: HTMLAudioElement) => {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(audio.srcObject as MediaStream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    let loudest = 0;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      analyser.getByteTimeDomainData(samples);
+      for (const value of samples) loudest = Math.max(loudest, Math.abs(value - 128));
+    }
+    await context.close();
+    return loudest;
+  }), { timeout: 20_000 }).toBeGreaterThan(5);
+
+  await guests[1].getByRole("button", { name: "Take duo photo" }).click();
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible({ timeout: 15_000 });
+  for (const side of [page, ...guests]) await expect(side.getByAltText("Your duo photo")).toBeVisible({ timeout: 15_000 });
 });
