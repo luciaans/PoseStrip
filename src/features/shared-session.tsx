@@ -50,6 +50,13 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => { add.current = addPhoto; });
 
+  // One photo at a time, so two photos cannot take the same slot.
+  const place = useCallback((blob: Blob) => {
+    const job = queue.current.then(() => add.current(new File([blob], "shared", { type: blob.type })));
+    queue.current = job.catch(() => undefined);
+    return job;
+  }, []);
+
   const stop = useCallback(() => {
     room.current?.stop();
     room.current = undefined;
@@ -67,12 +74,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     room.current = openHost(next, {
       ready: () => setReady(true),
       change: setPeers,
-      // One photo at a time, so two guests cannot take the same slot.
-      photo: (_id, blob) => {
-        const job = queue.current.then(() => add.current(new File([blob], "guest.jpg", { type: "image/jpeg" })));
-        queue.current = job.catch(() => undefined);
-        return job;
-      },
+      photo: (_id, blob) => place(blob),
       control: (id, message) => {
         if (id !== partnerRef.current) return;
         if (message.t === "camera") setCameraOn(message.on === true ? id : undefined);
@@ -80,7 +82,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
       },
       end: (reason) => { stop(); setError(reason); },
     });
-  }, [stop]);
+  }, [stop, place]);
 
   // Leaving the booth ends the session.
   useEffect(() => stop, [stop]);
@@ -96,7 +98,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     return () => { live = false; clearTimeout(timer); };
   }, [ready, frame, photos]);
 
-  return { enabled: Boolean(signalOrigin), room, partner, partnerCamera: Boolean(partner) && cameraOn === partner, shootRef, code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
+  return { enabled: Boolean(signalOrigin), room, partner, partnerCamera: Boolean(partner) && cameraOn === partner, shootRef, place, code, ready, peers, error, start, stop, approve: (id: string) => room.current?.approve(id), deny: (id: string) => room.current?.deny(id) };
 }
 
 export type HostSession = ReturnType<typeof useHostSession>;

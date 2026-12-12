@@ -424,7 +424,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
 
     <div role="status">{added && <span className="toast" key={booth.message}><CheckIcon />{booth.message}</span>}</div>
 
-    {shared.code && <HostDuo session={shared} open={duoOpen} setOpen={(next) => { if (next) booth.stop(); setDuoOpen(next); }} />}
+    {shared.code && <HostDuo session={shared} frame={frame} open={duoOpen} setOpen={(next) => { if (next) booth.stop(); setDuoOpen(next); }} />}
 
     {vertical && designing && <StoryDesigner frame={frame} photos={booth.session.photos} story={story} change={changeStory} close={() => setDesigning(false)} />}
 

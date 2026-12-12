@@ -99,6 +99,7 @@ test("duo photo: both screens receive the same side-by-side picture", async ({ b
     return ctx.getImageData(0, 0, 8, 8).data.some((value, index) => index % 4 !== 3 && value > 16);
   })).toBe(true);
   await expect(guest.getByRole("link", { name: "Download duo photo" })).toBeVisible();
-  // Two square cells side by side.
-  expect(await page.getByAltText("Your duo photo").evaluate((image: HTMLImageElement) => image.naturalWidth / image.naturalHeight)).toBeGreaterThan(1.9);
+  // The picture also lands in the host's strip, and the guest sees the new count.
+  await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
+  await expect(guest.getByText(/^1 \/ 4$/)).toBeVisible();
 });

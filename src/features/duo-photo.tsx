@@ -5,13 +5,14 @@ import { Camera, CameraOff, Download, Mic, MicOff, Users } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import type { Frame } from "@/core/frames";
 import { drawDuo } from "./duo-compose";
 import type { joinRoom } from "./room";
 import type { HostSession } from "./shared-session";
 import { cameraMessage } from "./use-booth";
 
 // What the host tells the guest. `combined` means both cameras are in the picture.
-export type DuoState = { t: "duo-state"; combined: boolean; countdown: number };
+export type DuoState = { t: "duo-state"; combined: boolean; countdown: number; aspect: number };
 
 // The front camera and microphone of this device. They close when the component unmounts or `open` turns false.
 function useDuoCamera(open: boolean) {
@@ -106,6 +107,7 @@ type CardProps = {
   opening: boolean;
   live: boolean;
   combined: boolean;
+  aspect: number;
   countdown: number;
   shoot: () => void;
   message: string;
@@ -114,11 +116,11 @@ type CardProps = {
   children: ReactNode;
 };
 
-function DuoCard({ me, open, setOpen, opening, live, combined, countdown, shoot, message, voice, photo, children }: CardProps) {
+function DuoCard({ me, open, setOpen, opening, live, combined, aspect, countdown, shoot, message, voice, photo, children }: CardProps) {
   const url = useObjectUrl(photo);
   return <section className="mt-5" aria-labelledby="duo-heading"><Card className="max-[690px]:[--card-spacing:--spacing(2.5)]"><CardContent>
     <div className="studio-title"><h2 id="duo-heading">Duo photo</h2></div>
-    <p className="mb-4 text-[0.83rem] text-muted-foreground">Both of you in one picture, side by side. You can talk while your duo cameras are open.</p>
+    <p className="mb-4 text-[0.83rem] text-muted-foreground">Both of you in one picture, side by side. Each shot fills the next slot of the strip. You can talk while your duo cameras are open.</p>
     <div className="booth-grid items-stretch">
       <div className="min-w-0">
         <div className="monitor-bezel">
@@ -126,7 +128,7 @@ function DuoCard({ me, open, setOpen, opening, live, combined, countdown, shoot,
             <span className={cn("monitor-status", live && "live")}>{live ? "● LIVE" : "○ STANDBY"}</span>
             <span>{me === "host" ? "YOU | FRIEND" : "FRIEND | YOU"}</span>
           </div>
-          <div className={cn("relative grid place-items-center overflow-hidden rounded-[3px] bg-[#222226]", combined ? "aspect-[2/1]" : "aspect-[16/10] max-[690px]:aspect-[4/3]")}>
+          <div className={cn("relative grid place-items-center overflow-hidden rounded-[3px] bg-[#222226]", !combined && "aspect-[16/10] max-[690px]:aspect-[4/3]")} style={combined ? { aspectRatio: aspect } : undefined}>
             {children}
             <span className="reticle reticle-tl" aria-hidden />
             <span className="reticle reticle-tr" aria-hidden />
@@ -160,8 +162,10 @@ function DuoCard({ me, open, setOpen, opening, live, combined, countdown, shoot,
   </CardContent></Card></section>;
 }
 
-export function HostDuo({ session, open, setOpen }: { session: HostSession; open: boolean; setOpen: (open: boolean) => void }) {
-  const { room, partner, partnerCamera, shootRef } = session;
+export function HostDuo({ session, frame, open, setOpen }: { session: HostSession; frame: Frame; open: boolean; setOpen: (open: boolean) => void }) {
+  const { room, partner, partnerCamera, shootRef, place } = session;
+  const slot = frame.slots[0];
+  const aspect = (slot.w * frame.canvas.width) / (slot.h * frame.canvas.height);
   const { stream, error } = useDuoCamera(open);
   const [countdown, setCountdown] = useState(0);
   const [photo, setPhoto] = useState<Blob>();
@@ -195,25 +199,25 @@ export function HostDuo({ session, open, setOpen }: { session: HostSession; open
 
   useEffect(() => {
     if (!stream) return;
-    let frame = 0;
+    let next = 0;
     const tick = () => {
       const target = canvas.current;
       const own = ownVideo.current;
       const other = otherVideo.current;
       if (target && own && other) {
-        drawDuo(target, own, partnerCamera && other.videoWidth > 0 ? other : undefined);
+        drawDuo(target, aspect, own, partnerCamera && other.videoWidth > 0 ? other : undefined);
       }
-      frame = requestAnimationFrame(tick);
+      next = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [stream, partnerCamera]);
+    next = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(next);
+  }, [stream, partnerCamera, aspect]);
 
   // Both screens follow this message, including a guest who has just joined.
   const peerCount = session.peers.filter((peer) => peer.state === "open").length;
   useEffect(() => {
-    room.current?.broadcast({ t: "duo-state", combined, countdown } satisfies DuoState);
-  }, [room, combined, countdown, peerCount]);
+    room.current?.broadcast({ t: "duo-state", combined, countdown, aspect } satisfies DuoState);
+  }, [room, combined, countdown, aspect, peerCount]);
 
   useEffect(() => {
     shootRef.current = () => {
@@ -232,17 +236,18 @@ export function HostDuo({ session, open, setOpen }: { session: HostSession; open
         if (!blob) return setNote("The photo could not be saved. Try again.");
         setPhoto(blob);
         room.current?.sendDuo(blob);
+        void place(blob).then((result) => setNote(result === "added" ? "Added to the strip." : result === "full" ? "The strip is full. Remove a photo to add more." : "The photo could not go into the strip."));
       }, "image/png");
     }, 1000);
     return () => clearTimeout(timer);
-  }, [room, countdown, combined]);
+  }, [room, countdown, combined, place]);
 
   const message = error || note
     || (!partner ? "Waiting for your friend to join."
       : !partnerCamera ? "Waiting for your friend to open their duo camera."
       : !stream ? "Your friend is ready. Open your duo camera." : "");
 
-  return <DuoCard me="host" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} countdown={countdown} shoot={() => shootRef.current()} message={message} voice={voice} photo={photo}>
+  return <DuoCard me="host" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} aspect={aspect} countdown={countdown} shoot={() => shootRef.current()} message={message} voice={voice} photo={photo}>
     <Voice stream={partnerVoice} unlock={stream} />
     <Video stream={stream} videoRef={ownVideo} className="sr-only" />
     <video ref={otherVideo} className="sr-only" playsInline muted aria-hidden />
@@ -268,7 +273,7 @@ export function GuestDuo({ room, remote, state, photo, open, setOpen }: { room: 
 
   const message = error || (!stream ? "" : !state?.combined ? "Waiting for the host's duo camera. Until then you see only yourself." : "");
 
-  return <DuoCard me="guest" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} countdown={state?.countdown ?? 0} shoot={() => room.current?.send({ t: "shoot" })} message={message} voice={voice} photo={photo}>
+  return <DuoCard me="guest" open={open} setOpen={setOpen} opening={open && !stream && !error} live={Boolean(stream)} combined={combined} aspect={state?.aspect ?? 4 / 3} countdown={state?.countdown ?? 0} shoot={() => room.current?.send({ t: "shoot" })} message={message} voice={voice} photo={photo}>
     <Voice stream={remote?.audio} unlock={stream} />
     {stream && <>
       <Video stream={remote?.video} className={cn("absolute inset-0 size-full object-contain", !combined && "hidden")} label="Duo photo preview" />
