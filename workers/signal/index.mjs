@@ -1,7 +1,7 @@
 // Cloudflare Worker that introduces browsers to each other for PoseStrip shared sessions.
 // Deploy: see workers/signal/README.md.
 import { DurableObject } from "cloudflare:workers";
-import { CODE, ROOM_LIFETIME_MS, overRate, refuse, route } from "./hub.mjs";
+import { CODE, ROOM_LIFETIME_MS, overRate, refuse, route, silent } from "./hub.mjs";
 
 const worker = {
   async fetch(request, env) {
@@ -11,6 +11,9 @@ const worker = {
     // Browsers always send Origin. This keeps other websites from using the service.
     const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
     if (!allowed.includes(request.headers.get("Origin") ?? "")) return new Response("Forbidden", { status: 403 });
+    // Scripts can fake Origin, so limit how fast one address can open rooms.
+    const { success } = await env.LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "local" });
+    if (!success) return new Response("Too many requests", { status: 429 });
     return env.ROOM.get(env.ROOM.idFromName(match[1])).fetch(request);
   },
 };
@@ -24,7 +27,13 @@ export class Room extends DurableObject {
   async fetch(request) {
     const role = new URL(request.url).searchParams.get("role");
     const [client, server] = Object.values(new WebSocketPair());
-    const refused = refuse(this.#peers(), role);
+    // shortcut: one stored flag per room code stays forever, delete old rooms if storage ever matters.
+    const used = role === "host" && await this.ctx.storage.get("used");
+    const now = Date.now();
+    const peers = this.#peers();
+    const idle = silent(peers, now);
+    for (const { ws } of idle) ws.close(4408, "No hello");
+    const refused = refuse(peers.filter((peer) => !idle.includes(peer)), role, used);
     if (refused) {
       server.accept();
       server.close(refused.code, refused.reason);
@@ -32,9 +41,12 @@ export class Room extends DurableObject {
     }
     const id = crypto.randomUUID().slice(0, 8);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ id, role, t: Date.now(), n: 0 });
+    server.serializeAttachment({ id, role, t: now, n: 0, joined: now });
     server.send(JSON.stringify({ t: "welcome", id, role }));
-    if (role === "host") await this.ctx.storage.setAlarm(Date.now() + ROOM_LIFETIME_MS);
+    if (role === "host") {
+      await this.ctx.storage.put("used", true);
+      await this.ctx.storage.setAlarm(now + ROOM_LIFETIME_MS);
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -46,6 +58,7 @@ export class Room extends DurableObject {
     const peers = this.#peers();
     const result = route(sender, text, peers);
     if (!result) return;
+    if (sender.role === "guest" && JSON.parse(result.text).t === "hello") ws.serializeAttachment({ ...ws.deserializeAttachment(), hello: true });
     const target = peers.find((peer) => peer.id === result.to)?.ws;
     target?.send(result.text);
     if (result.closeTarget) target?.close(4403, "Declined");

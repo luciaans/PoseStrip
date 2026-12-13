@@ -251,6 +251,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [editing, setEditing] = useState(false);
   const floating = useFloating();
   const [duoOpen, setDuoOpen] = useState(false);
+  // A new session must not reopen the camera and microphone on its own.
+  if (duoOpen && !shared.code) setDuoOpen(false);
   const [view, setView] = useState<View>("solo");
   const duoView = Boolean(shared.code) && view === "duo";
   const [fullscreen, setFullscreen] = useState(false);

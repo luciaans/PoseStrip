@@ -9,15 +9,20 @@ export const MAX_MESSAGE = 32 * 1024;
 const MAX_SDP = 24_000;
 export const RATE_LIMIT = { messages: 200, windowMs: 10_000 };
 export const ROOM_LIFETIME_MS = 2 * 60 * 60 * 1000;
+export const HELLO_MS = 10_000;
 
 // Who may send what. The host answers guests one by one, guests only talk to the host.
 const fromGuest = new Set(["hello", "answer", "ice"]);
 const fromHost = new Set(["offer", "ice", "deny"]);
 
+// Guests that never said hello. They are invisible to the host but would hold every guest slot.
+export const silent = (peers, now) => peers.filter((peer) => peer.role === "guest" && !peer.hello && now - peer.joined > HELLO_MS);
+
 // peers: [{ id, role }] currently connected. Returns null when the newcomer may join.
-export function refuse(peers, role) {
+// used: the room had a host before, so an old invite link cannot be taken over.
+export function refuse(peers, role, used = false) {
   const host = peers.some((peer) => peer.role === "host");
-  if (role === "host") return host ? { code: 4409, reason: "Room code in use" } : null;
+  if (role === "host") return host || used ? { code: 4409, reason: "Room code in use" } : null;
   if (role !== "guest") return { code: 4400, reason: "Unknown role" };
   if (!host) return { code: 4404, reason: "Session not found" };
   return peers.filter((peer) => peer.role === "guest").length >= MAX_GUESTS ? { code: 4429, reason: "Session is full" } : null;
@@ -34,7 +39,7 @@ function clean(message) {
   if (typeof message.sdp === "string" && message.sdp.length <= MAX_SDP) out.sdp = message.sdp;
   if (message.candidate && typeof message.candidate === "object") {
     const { candidate, sdpMid, sdpMLineIndex } = message.candidate;
-    if (typeof candidate === "string" && candidate.length <= 600) out.candidate = { candidate, sdpMid: typeof sdpMid === "string" ? sdpMid : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
+    if (typeof candidate === "string" && candidate.length <= 600) out.candidate = { candidate, sdpMid: typeof sdpMid === "string" && sdpMid.length <= 64 ? sdpMid : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
   }
   if (typeof message.name === "string") out.name = message.name.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 24);
   return out;

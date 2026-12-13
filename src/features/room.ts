@@ -73,7 +73,8 @@ function receiver(limits: Partial<Record<ImageKind, number>>, handlers: { image(
       }
       return handlers.control(message);
     }
-    if (!(data instanceof ArrayBuffer) || !current) return handlers.fail();
+    // Empty chunks never complete an image, so a flood of them would only grow the list.
+    if (!(data instanceof ArrayBuffer) || !data.byteLength || !current) return handlers.fail();
     current.got += data.byteLength;
     if (current.got > current.size) return handlers.fail();
     current.parts.push(data);
@@ -196,13 +197,15 @@ export function openHost(code: string, events: HostEvents) {
       const peer = peers.get(id);
       if (!peer) return;
       if (message.t === "left") return drop(id);
-      if (message.t === "answer" && peer.pc && message.sdp) {
+      // Nothing from an unapproved guest is stored. A real guest answers only after the offer.
+      if (!peer.pc) return;
+      if (message.t === "answer" && message.sdp) {
         await peer.pc.setRemoteDescription({ type: "answer", sdp: message.sdp });
         for (const candidate of peer.queued.splice(0)) await peer.pc.addIceCandidate(candidate);
       }
       if (message.t === "ice" && message.candidate) {
-        if (peer.pc?.remoteDescription) await peer.pc.addIceCandidate(message.candidate);
-        else peer.queued.push(message.candidate);
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(message.candidate);
+        else if (peer.queued.length < 50) peer.queued.push(message.candidate);
       }
     } catch { drop(id); }
   };

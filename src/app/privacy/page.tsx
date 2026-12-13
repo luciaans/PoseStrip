@@ -7,7 +7,7 @@ export default function PrivacyPage() {
     <p className="eyebrow">Legal</p>
     <h1>Privacy</h1>
     <h2>Your camera and photos</h2>
-    <p>PoseStrip requests camera access when you open the camera. It never requests microphone access. Captured and selected photos are processed in your browser and held in memory for the current session. Leaving the booth or starting over clears the session. Photos and completed strips are never sent to PoseStrip.</p>
+    <p>PoseStrip requests camera access when you open the camera. It requests microphone access only when you open the duo camera. Captured and selected photos are processed in your browser and held in memory for the current session. Leaving the booth or starting over clears the session. Photos and completed strips are never sent to PoseStrip.</p>
     <h2>Shared sessions</h2>
     <p>A shared session lets friends add photos to your strip from their own devices, and take a duo photo together. Photos and, while a duo camera is on, live video and voice travel directly between the devices, encrypted, and are not stored on any server. A small signal service introduces the devices to each other: it sees the session code, a random connection ID, the name a guest typed and technical connection details such as IP addresses, and keeps none of them. Only people the host allows can join, and the session ends when the host stops it or leaves the booth.</p>
     <h2>Saving and sharing</h2>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE, MAX_GUESTS, MAX_MESSAGE, RATE_LIMIT, overRate, refuse, route } from "../../workers/signal/hub.mjs";
+import { CODE, HELLO_MS, MAX_GUESTS, MAX_MESSAGE, RATE_LIMIT, overRate, refuse, route, silent } from "../../workers/signal/hub.mjs";
 
 const host = { id: "h", role: "host" };
 const guest = (id: string) => ({ id, role: "guest" });
@@ -16,6 +16,20 @@ describe("signal hub", () => {
     expect(refuse([], "guest")?.code).toBe(4404);
     expect(refuse([host], "guest")).toBeNull();
     expect(refuse([host], "admin")?.code).toBe(4400);
+  });
+
+  it("refuses a second host, even after the first one left", () => {
+    expect(refuse([], "host", true)?.code).toBe(4409);
+  });
+
+  it("frees the slots of guests that never say hello", () => {
+    const peers = [{ ...guest("g1"), joined: 0 }, { ...guest("g2"), joined: 0, hello: true }, { ...guest("g3"), joined: HELLO_MS }, host];
+    expect(silent(peers, HELLO_MS + 1).map((peer: { id: string }) => peer.id)).toEqual(["g1"]);
+  });
+
+  it("does not relay an oversized sdpMid", () => {
+    const sent = route(guest("g1"), JSON.stringify({ t: "ice", candidate: { candidate: "a", sdpMid: "x".repeat(65) } }), [host, guest("g1")]);
+    expect(JSON.parse(sent!.text).candidate.sdpMid).toBeNull();
   });
 
   it("caps the number of guests", () => {

@@ -8,7 +8,9 @@ A Cloudflare Worker with one Durable Object per shared session. It only introduc
 - Only origins listed in `ALLOWED_ORIGINS` (`wrangler.jsonc`) can open a room.
 - One host per code, at most 5 guests, messages up to 32 KB, 200 messages per 10 seconds per connection.
 - The server stamps who sent each message. Only the host can address guests, and guests can only address the host.
-- A room closes 2 hours after the host opened it, or when the host leaves.
+- A room closes 2 hours after the host opened it, or when the host leaves. Its code cannot be hosted again.
+- A guest that sends no `hello` within 10 seconds loses its slot when the next person connects.
+- One IP address can open about 60 connections per minute (`ratelimits` in `wrangler.jsonc`).
 
 ## Run locally
 
@@ -25,6 +27,8 @@ Without a CLI on your laptop: in the Cloudflare dashboard open Workers & Pages, 
 With the CLI: `pnpm exec wrangler login`, then `pnpm exec wrangler deploy -c workers/signal/wrangler.jsonc`.
 
 Before deploying, set `ALLOWED_ORIGINS` in `wrangler.jsonc` to the real site origin, for example `https://posestrip.pages.dev`. Then set `NEXT_PUBLIC_SIGNAL_URL` to the Worker address in the Pages build environment.
+
+On Vercel, also replace the Worker address in `connect-src` in `vercel.json`.
 
 ## Limits
 

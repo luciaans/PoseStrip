@@ -113,9 +113,11 @@ export function SessionDialog({ session }: { session: HostSession }) {
 
   // A new request opens the dialog so the host cannot miss it.
   const [seen, setSeen] = useState(0);
+  // After a decline, later requests only show on the button, so one person cannot keep reopening it.
+  const [declinedIn, setDeclinedIn] = useState<string>();
   if (waiting.length !== seen) {
     setSeen(waiting.length);
-    if (waiting.length > seen) setOpen(true);
+    if (waiting.length > seen && declinedIn !== session.code) setOpen(true);
   }
 
   async function copy() {
@@ -124,7 +126,7 @@ export function SessionDialog({ session }: { session: HostSession }) {
 
   return <>
     <Button variant="outline" onClick={() => setOpen(true)}>
-      <Users data-icon="inline-start" aria-hidden /> {session.code ? `Sharing${joined.length ? ` · ${joined.length}` : ""}` : "Shared session"}
+      <Users data-icon="inline-start" aria-hidden /> {session.code ? `Sharing${joined.length ? ` · ${joined.length}` : ""}${waiting.length ? ` · ${waiting.length} waiting` : ""}` : "Shared session"}
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
@@ -145,7 +147,7 @@ export function SessionDialog({ session }: { session: HostSession }) {
             <span className="min-w-0 truncate text-sm"><strong>{peer.name}</strong> wants to join</span>
             <span className="flex gap-2">
               <Button size="sm" onClick={() => session.approve(peer.id)}>Allow</Button>
-              <Button size="sm" variant="outline" onClick={() => session.deny(peer.id)}>Decline</Button>
+              <Button size="sm" variant="outline" onClick={() => { setDeclinedIn(session.code); session.deny(peer.id); }}>Decline</Button>
             </span>
           </div>)}
           {joined.length > 0 && <p className="text-sm text-muted-foreground">Connected: {joined.map((peer) => peer.name).join(", ")}</p>}
