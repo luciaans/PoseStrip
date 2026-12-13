@@ -28,7 +28,10 @@ jobs:
         with:
           deno-version: v2.9.8
       - run: deno test --config supabase/functions/telemetry/deno.json supabase/functions/telemetry/handler_test.ts
+      # Enables the shared session tests, which talk to a local signal server started by Playwright.
       - run: pnpm build
+        env:
+          NEXT_PUBLIC_SIGNAL_URL: http://127.0.0.1:8787
       - run: pnpm check:export
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

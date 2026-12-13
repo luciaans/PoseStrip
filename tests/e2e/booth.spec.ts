@@ -19,7 +19,7 @@ async function syntheticPhoto(page: Page) {
 test("landing and directory work at 320px and reach the selected frame", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 820 });
   const response = await page.goto("/");
-  expect(response?.headers()["permissions-policy"]).toBe("camera=(self), microphone=(), geolocation=()");
+  expect(response?.headers()["permissions-policy"]).toBe("camera=(self), microphone=(self), geolocation=()");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start photo booth" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

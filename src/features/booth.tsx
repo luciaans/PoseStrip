@@ -24,6 +24,8 @@ import { defaultStory, StoryDesigner } from "./story-designer";
 import { useDragZoom } from "./use-drag-zoom";
 import { useFloating } from "./use-floating";
 import checkIcon from "./check-icon.json";
+import { HostDuo, ViewSwitch, type View } from "./duo-photo";
+import { GuestBooth, SessionDialog, useHostSession } from "./shared-session";
 import { useBooth, type EditChange } from "./use-booth";
 import { useTelemetry } from "./use-telemetry";
 
@@ -38,6 +40,8 @@ export function BoothRoute() {
   const params = useSearchParams();
   const slug = params.get("slug");
   const hostname = useSyncExternalStore(subscribeToHostname, browserHostname, serverHostname);
+  const room = params.get("room");
+  if (room !== null) return <GuestBooth code={room.toUpperCase()} />;
   if (slug !== null && !hostname) return <BoothSkeleton />;
   const campaign = slug && eventBoothEnabled(slug, hostname) ? campaignBySlug(slug) : undefined;
   if (slug !== null && !campaign) return <div className="content-page prose">
@@ -223,6 +227,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const videoRef = useRef<HTMLVideoElement>(null);
   const booth = useBooth(frame, videoRef, telemetry.track);
   const picker = useRef<HTMLInputElement>(null);
+  const shared = useHostSession(frame, booth.session.photos, booth.addPhoto);
   const completed = booth.session.photos.filter(Boolean).length;
   const full = completed === frame.slots.length;
   const selected = booth.session.photos[booth.session.active];
@@ -245,6 +250,11 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const [flashing, setFlashing] = useState(false);
   const [editing, setEditing] = useState(false);
   const floating = useFloating();
+  const [duoOpen, setDuoOpen] = useState(false);
+  // A new session must not reopen the camera and microphone on its own.
+  if (duoOpen && !shared.code) setDuoOpen(false);
+  const [view, setView] = useState<View>("solo");
+  const duoView = Boolean(shared.code) && view === "duo";
   const [fullscreen, setFullscreen] = useState(false);
   // Plain successes show as a short pill. Anything else, errors included, stays below the buttons.
   const added = /^(\d+ photos? added|Photo \d+ captured)\.$/.test(booth.message);
@@ -256,7 +266,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     return () => { cancelAnimationFrame(start); clearTimeout(timer); };
   }, [booth.message]);
 
-  function openCamera() { setEditing(false); telemetry.start(); void booth.startCamera(); }
+  // One camera user at a time: some phones mute the first stream when a second one starts.
+  function openCamera() { setDuoOpen(false); setEditing(false); telemetry.start(); void booth.startCamera(); }
 
   function editPhoto(index: number) {
     if (cameraOpen) booth.stop();
@@ -304,7 +315,10 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <h1>{campaign?.brand.name ?? "Photo booth"}</h1>
         <p>{full ? "Review your photos and save your strip." : "Take photos or choose JPG and PNG files from your gallery."}</p>
       </div>
+      <div className="flex flex-wrap gap-2">
+      {shared.enabled && <SessionDialog session={shared} />}
       <Button variant="outline" onClick={() => { setEditing(false); booth.reset(); telemetry.reset(); setFormat("image/png"); setSmaller(false); setTimer(timers[0]); setVertical(false); setDesigning(false); if (story.image) releaseCanvas(story.image.canvas); setStory(defaultStory); }}><RotateCcw data-icon="inline-start" aria-hidden /> Start over</Button>
+      </div>
     </div>
 
     {telemetry.enabled && <div className="consent-line"><label className="check-label">
@@ -315,7 +329,9 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
     <div className="booth-grid">
       <section className="studio" aria-labelledby="capture-heading"><Reveal className="h-full"><Card className="h-full max-[690px]:[--card-spacing:--spacing(2.5)]"><CardContent className="studio-body">
         <div className="studio-title"><h2 id="capture-heading">Photos</h2><Badge variant="secondary" className="font-mono tabular-nums">{completed} / {frame.slots.length}</Badge></div>
-        <div className="monitor-bezel">
+        {shared.code && <ViewSwitch view={view} setView={setView} dot={duoOpen || shared.cameras.length > 0} />}
+        {/* Hidden, never unmounted: the solo video keeps its ref, and the duo keeps its cameras and connection. */}
+        <div className={duoView ? "hidden" : "contents"}><div className="monitor-bezel">
           <div className="monitor-bar" aria-hidden>
             <span className={`monitor-status ${cameraOpen ? "live" : ""}`}>{cameraOpen ? "● LIVE" : "○ STANDBY"}</span>
             <span>SLOT {String(booth.session.active + 1).padStart(2, "0")} / {String(frame.slots.length).padStart(2, "0")}</span>
@@ -344,7 +360,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             </div>
             {booth.activity.phase === "countdown" && <div className="countdown" role="status" aria-label={`${booth.activity.seconds} seconds to photo`}><Pop key={booth.activity.seconds} from={1.6}>{booth.activity.seconds}</Pop></div>}
           </div>
-        </div>
+        </div></div>
+        {shared.code && <div className={duoView ? "contents" : "hidden"}><HostDuo session={shared} frame={frame} open={duoOpen} setOpen={(next) => { if (next) booth.stop(); setDuoOpen(next); }} /></div>}
         <div className="slot-list" aria-label="Photo slots">{booth.session.photos.map((photo, index) => <Button
           variant="outline" size="icon" key={index} disabled={busy}
           className={`size-13 overflow-hidden p-0 max-[690px]:size-11 [&_canvas]:size-full font-mono text-muted-foreground aria-pressed:ring-2 aria-pressed:ring-ring aria-pressed:ring-offset-2 aria-pressed:ring-offset-card ${phase === "uploading" && !photo ? "animate-pulse" : ""}`}
@@ -352,7 +369,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
           onClick={() => cameraOpen ? booth.select(index) : editPhoto(index)}>{photo ? <Pop className="size-full"><SlotThumbnail canvas={photo.canvas} /></Pop> : <span>{index + 1}</span>}</Button>)}</div>
         <input type="file" ref={picker} hidden accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple
           onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) { setEditing(false); telemetry.start(); void booth.upload(files); } }} />
-        <div className="booth-actions">
+        <div className={duoView ? "hidden" : "contents"}><div className="booth-actions">
           {phase === "countdown" ? <Button onClick={booth.cancelCountdown}>Cancel countdown</Button> :
             cameraOpen ? <Button disabled={!booth.ready} onClick={() => booth.capture(timer)}><Camera data-icon="inline-start" aria-hidden /> {selected ? "Retake photo" : "Take photo"}</Button> :
             <Button disabled={busy} onClick={openCamera}><Camera data-icon="inline-start" aria-hidden /> Open camera</Button>}
@@ -365,7 +382,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             <CameraOff data-icon="inline-start" aria-hidden /> {phase === "uploading" ? "Cancel upload" : "Close camera"}
           </Button>}
         </div>
-        <p className="status-message" role="status">{added ? "" : booth.message}</p>
+        <p className="status-message" role="status">{added ? "" : booth.message}</p></div>
       </CardContent></Card></Reveal></section>
 
       <section className="print-panel" aria-labelledby="print-heading"><Reveal delay={.1}><Card><CardContent>

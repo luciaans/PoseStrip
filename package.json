@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/prepare-sticker-previews.mjs && next dev",
-    "build": "node scripts/prepare-sticker-previews.mjs && next build",
+    "build": "node scripts/prepare-sticker-previews.mjs && next build && node scripts/csp-signal.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -45,6 +45,13 @@
     "sharp": "^0.35.6",
     "tailwindcss": "4.3.5",
     "typescript": "^5.9.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "^4.172.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
   }
 }
