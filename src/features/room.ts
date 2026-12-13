@@ -308,7 +308,7 @@ export function joinRoom(code: string, name: string, events: GuestEvents) {
         const connection = new RTCPeerConnection({ iceServers });
         pc = connection;
         connection.onicecandidate = ({ candidate }) => { if (candidate) send({ t: "ice", candidate: candidate.toJSON() }); };
-        connection.onconnectionstatechange = () => { if (connection.connectionState === "failed") end("Could not connect to the host. Your network may block direct connections."); };
+        connection.onconnectionstatechange = () => { if (connection.connectionState === "failed") end("Could not connect to the host. These two networks could not connect directly. Try again, turn off any VPN, or switch to another Wi-Fi or mobile data."); };
         connection.ondatachannel = ({ channel: opened }) => {
           channel = opened;
           opened.binaryType = "arraybuffer";
