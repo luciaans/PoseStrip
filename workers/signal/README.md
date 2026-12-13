@@ -23,7 +23,7 @@ Build the site with `NEXT_PUBLIC_SIGNAL_URL=http://127.0.0.1:8787`.
 
 ## Deploy
 
-Workers Builds deploys this Worker from the `main` branch.
+Workers Builds deploys this Worker from the `main` branch. Root directory is `workers/signal` (a folder, not a branch name), and the build command stays empty.
 
 Without a CLI on your laptop: in the Cloudflare dashboard open Workers & Pages, Create, Import a repository, pick this repo, set the root directory to `workers/signal` and the deploy command to `npx wrangler deploy`.
 
