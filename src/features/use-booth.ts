@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
-import type { Frame } from "@/core/frames";
+import { framePhotoCount, type Frame } from "@/core/frames";
 import { createPhoto, decodePhoto, exportStrip, releaseCanvas, type Edit, type ExportType, type Photo, type Story } from "@/core/photo";
 import type { BoothEvent } from "../../supabase/functions/_shared/telemetry";
 
@@ -79,7 +79,8 @@ function setVideoStream(video: RefObject<HTMLVideoElement | null>, stream: Media
 // With `sink`, a captured photo goes to the sink instead of this session. The sink owns the photo from then on.
 export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>, track: (event: BoothEvent, attempt?: string, error?: "camera" | "upload" | "export") => void, sink?: (photo: Photo) => void) {
   const [session, dispatch] = useReducer(reducer, undefined, emptySession);
-  const photos = useMemo(() => session.photos.slice(0, frame.slots.length), [session.photos, frame.slots.length]);
+  const photoCount = framePhotoCount(frame);
+  const photos = useMemo(() => session.photos.slice(0, photoCount), [session.photos, photoCount]);
   const [activity, setActivity] = useState<Activity>({ phase: "idle" });
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState<Output>();
@@ -224,7 +225,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
       releasePhoto(session.photos[slot]);
       canvases.current.add(photo.canvas);
     }
-    dispatch({ type: "add", slots: frame.slots.length, photos: items });
+    dispatch({ type: "add", slots: photoCount, photos: items });
   }
 
   function capture(delay: number) {
@@ -317,7 +318,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     try { photo = await decodePhoto(file); } catch { return "invalid"; }
     discardOutput();
     canvases.current.add(photo.canvas);
-    dispatch({ type: "fill", slots: frame.slots.length, photo });
+    dispatch({ type: "fill", slots: photoCount, photo });
     return "added";
   }
 
@@ -376,7 +377,7 @@ export function useBooth(frame: Frame, video: RefObject<HTMLVideoElement | null>
     dispatch({ type: "select", slot: Math.min(session.active, slots - 1) });
   }
 
-  const hidden = session.photos.slice(frame.slots.length).filter(Boolean).length;
+  const hidden = session.photos.slice(photoCount).filter(Boolean).length;
 
   return { session: { active: session.active, photos }, hidden, fitFrame, activity, message, setMessage, output, facing, ready, setReady, startCamera, stop, reset, capture, cancelCountdown, upload, addPhoto, select, edit, remove, compose, discardOutput };
 }

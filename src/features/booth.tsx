@@ -18,7 +18,7 @@ import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
-import { boothFrames, frameById, type Frame } from "@/core/frames";
+import { boothFrames, frameById, framePhotoCount, slotPhotoIndex, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo, type Story } from "@/core/photo";
 import { defaultStory, StoryDesigner } from "./story-designer";
 import { useDragZoom } from "./use-drag-zoom";
@@ -84,9 +84,12 @@ function StripPreview({ frame, photos, disabled, onEdit, large = false }: { fram
   return <div className="preview-sheet" style={{ aspectRatio: frame.canvas.width / frame.canvas.height, width: large ? `calc(min(100vw - 32px, (100dvh - 120px) * ${frame.canvas.width / frame.canvas.height}) * var(--zoom, 1))` : Math.min(265, 310 * frame.canvas.width / frame.canvas.height) }}>
     <canvas ref={canvas} role="img" aria-label={`${frame.name} strip with ${photos.filter(Boolean).length} of ${photos.length} photos filled`} />
     {failed && <p role="status">Preview unavailable. You can still try exporting.</p>}
-    {frame.slots.map((slot, index) => photos[index] && <button key={index} type="button" className="strip-slot" disabled={disabled}
-      aria-label={`Edit photo ${index + 1}`} onClick={() => onEdit(index)}
-      style={{ left: `${slot.x * 100}%`, top: `${slot.y * 100}%`, width: `${slot.w * 100}%`, height: `${slot.h * 100}%` }} />)}
+    {frame.slots.map((slot, index) => {
+      const photoIndex = slotPhotoIndex(frame, index);
+      return photos[photoIndex] && <button key={index} type="button" className="strip-slot" disabled={disabled}
+        aria-label={`Edit photo ${photoIndex + 1}`} onClick={() => onEdit(photoIndex)}
+        style={{ left: `${slot.x * 100}%`, top: `${slot.y * 100}%`, width: `${slot.w * 100}%`, height: `${slot.h * 100}%`, transform: slot.rotate ? `rotate(${slot.rotate}deg)` : undefined }} />;
+    })}
   </div>;
 }
 
@@ -229,7 +232,8 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
   const picker = useRef<HTMLInputElement>(null);
   const shared = useHostSession(frame, booth.session.photos, booth.addPhoto);
   const completed = booth.session.photos.filter(Boolean).length;
-  const full = completed === frame.slots.length;
+  const photoCount = framePhotoCount(frame);
+  const full = completed === photoCount;
   const selected = booth.session.photos[booth.session.active];
   const phase = booth.activity.phase;
   const cameraOpen = phase === "preview" || phase === "countdown";
@@ -300,7 +304,10 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <DialogClose render={<Button variant="outline" size="icon" className="size-11" aria-label="Close editor" />}><X aria-hidden /></DialogClose>
       </div>
       <div className="editor-layout">
-        <EditPreview photo={selected} aspect={(frame.slots[booth.session.active].w * frame.canvas.width) / (frame.slots[booth.session.active].h * frame.canvas.height)} update={booth.edit} />
+        {(() => {
+          const activeSlot = frame.slots.find((_, index) => slotPhotoIndex(frame, index) === booth.session.active) ?? frame.slots[0];
+          return <EditPreview photo={selected} aspect={(activeSlot.w * frame.canvas.width) / (activeSlot.h * frame.canvas.height)} update={booth.edit} />;
+        })()}
         <PhotoEditor edit={selected.edit} update={booth.edit} />
       </div>
       <p className="status-message">Drag to move. Pinch or scroll on the photo to zoom.</p>
@@ -328,13 +335,13 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
 
     <div className="booth-grid">
       <section className="studio" aria-labelledby="capture-heading"><Reveal className="h-full"><Card className="h-full max-[690px]:[--card-spacing:--spacing(2.5)]"><CardContent className="studio-body">
-        <div className="studio-title"><h2 id="capture-heading">Photos</h2><Badge variant="secondary" className="font-mono tabular-nums">{completed} / {frame.slots.length}</Badge></div>
+        <div className="studio-title"><h2 id="capture-heading">Photos</h2><Badge variant="secondary" className="font-mono tabular-nums">{completed} / {photoCount}</Badge></div>
         {shared.code && <ViewSwitch view={view} setView={setView} dot={duoOpen || shared.cameras.length > 0} />}
         {/* Hidden, never unmounted: the solo video keeps its ref, and the duo keeps its cameras and connection. */}
         <div className={duoView ? "hidden" : "contents"}><div className="monitor-bezel">
           <div className="monitor-bar" aria-hidden>
             <span className={`monitor-status ${cameraOpen ? "live" : ""}`}>{cameraOpen ? "● LIVE" : "○ STANDBY"}</span>
-            <span>SLOT {String(booth.session.active + 1).padStart(2, "0")} / {String(frame.slots.length).padStart(2, "0")}</span>
+            <span>SLOT {String(booth.session.active + 1).padStart(2, "0")} / {String(photoCount).padStart(2, "0")}</span>
             <span>{booth.facing === "user" ? "FRONT" : "REAR"}</span>
           </div>
           <div className="viewfinder">
@@ -388,7 +395,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
       <section className="print-panel" aria-labelledby="print-heading"><Reveal delay={.1}><Card><CardContent>
         <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
         <div className="frame-select"><label htmlFor="frame">Frame</label><NativeSelect id="frame" value={frame.id} disabled={busy}
-          onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(next.slots.length); selectFrame(next); } }}>
+          onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(framePhotoCount(next)); selectFrame(next); } }}>
           {available.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name} · {item.layout}</NativeSelectOption>)}</NativeSelect></div>
         <div className="strip-stage"><Reveal key={frame.id}><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></Reveal>
           <Button variant="outline" size="sm" className="absolute right-2 bottom-2" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 data-icon="inline-start" aria-hidden /> Zoom</Button>

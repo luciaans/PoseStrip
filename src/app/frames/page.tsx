@@ -1,7 +1,6 @@
-import type { CSSProperties } from "react";
 import { FrameGrid } from "@/components/frame-grid";
 import { pageMetadata } from "@/lib/seo";
-import { eventFrames, frames } from "@/core/frames";
+import { catOverlayFrames, eventFrames, frames, movieFrames, musicFrames } from "@/core/frames";
 
 export const metadata = pageMetadata("/frames/", "Photo booth frames", "Browse free photo booth frames for PoseStrip, including classic strips, Polaroids, F1, cats, and seasonal designs.");
 
@@ -10,26 +9,15 @@ const devEditions = frames.filter((frame) => Boolean(frame.stickers?.length));
 const f1EditionIds = new Set(["super-max", "russell-63", "leclerc-16", "hamilton-44", "piastri-81", "lando-04", "kimi-12", "hadjar-06", "russappen-duo", "lando-oscar-duo"]);
 const catEditionIds = new Set(["meow-bouquet", "cat-club", "cat-loaf", "evil-larry"]);
 const f1Editions = devEditions.filter((frame) => f1EditionIds.has(frame.id));
-const catEditions = devEditions.filter((frame) => catEditionIds.has(frame.id));
+const catEditions = [...catOverlayFrames, ...devEditions.filter((frame) => catEditionIds.has(frame.id))];
 const otherDevEditions = devEditions.filter((frame) => !f1EditionIds.has(frame.id) && !catEditionIds.has(frame.id));
-const f1Teams = [
-  { name: "Red Bull Racing", ids: ["super-max", "hadjar-06"], comingSoon: [] },
-  { name: "Mercedes", ids: ["russell-63", "kimi-12"], comingSoon: [] },
-  { name: "Ferrari", ids: ["leclerc-16", "hamilton-44"], comingSoon: [] },
-  { name: "McLaren", ids: ["lando-04", "piastri-81"], comingSoon: [] },
-  { name: "Driver Duos", ids: ["russappen-duo", "lando-oscar-duo"], comingSoon: [] },
-].map(({ name, ids, comingSoon }) => ({
-  name,
-  items: [
-    ...ids.flatMap((id) => f1Editions.filter((frame) => frame.id === id)),
-    ...comingSoon,
-  ],
-}));
 const jumps = [
   { href: "#originals", label: "Originals", count: originals.length },
+  { href: "#music-frames", label: "Music", count: musicFrames.length },
+  { href: "#movie-frames", label: "Movies", count: movieFrames.length },
   { href: "#f1-dev-editions", label: "F1", count: f1Editions.length },
   { href: "#cat-dev-editions", label: "Cats", count: catEditions.length },
-  { href: "#event-frames", label: "Events", count: eventFrames.length },
+  { href: "#event-frames", label: "Christmas & New Year", count: eventFrames.length },
 ];
 
 export default function FramesPage() {
@@ -49,35 +37,54 @@ export default function FramesPage() {
       </div>
       <FrameGrid items={originals} />
     </section>
-    <section className="frames-group">
+    <section className="frames-group" aria-labelledby="music-frames">
       <div className="frames-group-head">
         <div>
-          <h2>Dev Editions</h2>
-          <p>Custom illustrated sticker frames crafted by the PoseStrip devs.</p>
+          <h2 id="music-frames">Music</h2>
+          <p>Music player strips inspired by your favorite tracks.</p>
         </div>
       </div>
-      <section className="dev-edition-subgroup" aria-labelledby="f1-dev-editions">
-        <div className="frames-group-head"><h3 id="f1-dev-editions">F1 Editions</h3></div>
-        <div className="f1-team-groups">
-          {f1Teams.map(({ name, items }) => <section className="f1-team-group" key={name} aria-label={`${name} frames`}>
-            <h4 className="f1-team-heading" style={{ "--team": items[0] && "paper" in items[0] ? items[0].paper : undefined } as CSSProperties}>{name}</h4>
-            <FrameGrid items={items} columns={2} />
-          </section>)}
-        </div>
-      </section>
-      <section className="dev-edition-subgroup" aria-labelledby="cat-dev-editions">
-        <div className="frames-group-head"><h3 id="cat-dev-editions">Cat Editions</h3></div>
-        <FrameGrid items={catEditions} />
-      </section>
-      {otherDevEditions.length > 0 && <section className="dev-edition-subgroup" aria-labelledby="other-dev-editions">
-        <div className="frames-group-head"><h3 id="other-dev-editions">Other Dev Editions</h3></div>
-        <FrameGrid items={otherDevEditions} />
-      </section>}
+      <FrameGrid items={musicFrames} />
     </section>
+    <section className="frames-group" aria-labelledby="movie-frames">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="movie-frames">Movies</h2>
+          <p>Cinema-inspired strips for big-screen releases.</p>
+        </div>
+      </div>
+      <FrameGrid items={movieFrames} />
+    </section>
+    <section className="frames-group" aria-labelledby="f1-dev-editions">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="f1-dev-editions">F1 Editions</h2>
+          <p>Team and driver sticker frames.</p>
+        </div>
+      </div>
+      <FrameGrid items={f1Editions} />
+    </section>
+    <section className="frames-group" aria-labelledby="cat-dev-editions">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="cat-dev-editions">Cat Editions</h2>
+          <p>Playful illustrated cat sticker frames.</p>
+        </div>
+      </div>
+      <FrameGrid items={catEditions} />
+    </section>
+    {otherDevEditions.length > 0 && <section className="frames-group" aria-labelledby="other-dev-editions">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="other-dev-editions">Other Dev Editions</h2>
+        </div>
+      </div>
+      <FrameGrid items={otherDevEditions} />
+    </section>}
     <section className="frames-group" aria-labelledby="event-frames">
       <div className="frames-group-head">
         <div>
-          <h2 id="event-frames">Events</h2>
+          <h2 id="event-frames">Merry Christmas &amp; New Year 2027</h2>
           <p>Frames for Christmas and New Year.</p>
         </div>
       </div>

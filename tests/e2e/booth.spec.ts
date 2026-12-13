@@ -32,22 +32,35 @@ test("landing and directory work at 320px and reach the selected frame", async (
 });
 
 const eventFrames = [
-  ["wrapped-with-love", "Wrapped with Love"],
-  ["merry-christmas", "Merry Christmas"],
-  ["winter-village", "Winter Village"],
-  ["dear-2027", "Dear 2027"],
-  ["christmas-gingham", "Christmas Gingham"],
-  ["christmas-red", "Christmas Red"],
-  ["christmas-ribbon", "Christmas Ribbon"],
-  ["new-year-lights", "New Year Lights"],
-].map(([id, name]) => ({ id, name, asset: `${id}-v1`, height: 2700, rows: [574, 1343, 2112] }));
+  ...([
+    ["2027-midnight", "2027 Midnight"],
+    ["christmas", "Christmas"],
+  ] as const).map(([id, name]) => ({ id, name, asset: `${id}-v1`, width: 1000, height: 2500, rows: [431, 1118, 1806] })),
+  ...([
+    ["wrapped-with-love", "Wrapped with Love"],
+    ["merry-christmas", "Merry Christmas"],
+    ["winter-village", "Winter Village"],
+    ["dear-2027", "Dear 2027"],
+    ["christmas-gingham", "Christmas Gingham"],
+    ["christmas-red", "Christmas Red"],
+    ["christmas-ribbon", "Christmas Ribbon"],
+    ["new-year-lights", "New Year Lights"],
+  ] as const).map(([id, name]) => ({ id, name, asset: `${id}-v1`, width: 1080, height: 2700, rows: [574, 1343, 2112] })),
+];
 
 test("Events follow Dev Editions and their previews fit the catalog in both themes", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Events", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Merry Christmas & New Year 2027", exact: true })).toHaveCount(0);
   await page.goto("/frames/");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["PoseStrip Originals", "Dev Editions", "Events"]);
-  const events = page.getByRole("region", { name: "Events" });
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "PoseStrip Originals",
+    "Music",
+    "Movies",
+    "F1 Editions",
+    "Cat Editions",
+    "Merry Christmas & New Year 2027",
+  ]);
+  const events = page.getByRole("region", { name: "Merry Christmas & New Year 2027" });
   const cards = events.getByRole("link");
   await expect(cards).toHaveCount(eventFrames.length);
   for (const [index, frame] of eventFrames.entries()) {
@@ -57,7 +70,7 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
     const preview = cards.nth(index).locator(`img[src="/frames/events/webp/${frame.asset}.webp"]`);
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]))
-      .toEqual([480, Math.round(frame.height * 480 / 1080)]);
+      .toEqual([480, Math.round(frame.height * 480 / frame.width)]);
   }
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -77,13 +90,13 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
 for (const frame of eventFrames) {
   test(`${frame.name} fits all photo slots and preserves the artwork in export`, async ({ page }) => {
     await page.goto("/frames/");
-    await page.getByRole("link", { name: new RegExp(frame.name) }).click();
+    await page.locator(`a[href="/booth/?frame=${frame.id}"]`).click();
     await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue(frame.id);
     const photo = await syntheticPhoto(page);
     await page.locator('input[type="file"][multiple]').setInputFiles(frame.rows.map((_, index) => ({ ...photo, name: `slot-${index}.png` })));
     const preview = page.getByRole("img", { name: `${frame.name} strip with ${frame.rows.length} of ${frame.rows.length} photos filled` });
     await expect.poll(() => preview.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]))
-      .toEqual([Math.round(1080 * 480 / frame.height), 480]);
+      .toEqual([Math.round(frame.width * 480 / frame.height), 480]);
 
     for (const mode of ["png", "jpg", "story"] as const) {
       await page.getByRole("combobox", { name: "Format", exact: true }).selectOption(mode === "jpg" ? "image/jpeg" : "image/png");
@@ -97,7 +110,7 @@ for (const frame of eventFrames) {
       const file = await download;
       expect(file.suggestedFilename()).toBe(`posestrip-${frame.id}${mode === "story" ? "-story" : ""}.${mode === "jpg" ? "jpg" : "png"}`);
       const bytes = await readFile((await file.path())!);
-      const result = await page.evaluate(async ({ base64, asset, height, rows, mode }) => {
+      const result = await page.evaluate(async ({ base64, asset, width, height, rows, mode }) => {
         const type = mode === "jpg" ? "jpeg" : "png";
         const bitmap = await createImageBitmap(await (await fetch(`data:image/${type};base64,${base64}`)).blob());
         const canvas = document.createElement("canvas");
@@ -107,17 +120,17 @@ for (const frame of eventFrames) {
         ctx.drawImage(bitmap, 0, 0);
         bitmap.close();
         const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
-        const scale = mode === "story" ? 1520 / height : 1;
-        const slots = rows.map((y) => [360, 720].map((x) => pixel((x - 540) * scale + 540, (y - height / 2) * scale + canvas.height / 2)));
-        const probes = [[60, 110], [40, 1710], [1040, 1790]] as const;
+        const scale = mode === "story" ? Math.min(860 / width, 1520 / height) : 1;
+        const slots = rows.map((y) => [Math.round(width / 3), Math.round((width * 2) / 3)].map((x) => pixel((x - width / 2) * scale + canvas.width / 2, (y - height / 2) * scale + canvas.height / 2)));
+        const probes = [[40, 60], [30, 1200], [width - 40, height - 200]] as const;
         const artwork = probes.map(([x, y]) => pixel(x, y));
         const original = await createImageBitmap(await (await fetch(`/frames/events/${asset}.png`)).blob());
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(original, 0, 0);
         original.close();
         return { size: [canvas.width, canvas.height], slots, artwork, original: probes.map(([x, y]) => pixel(x, y)) };
-      }, { base64: bytes.toString("base64"), asset: frame.asset, height: frame.height, rows: frame.rows, mode });
-      expect(result.size).toEqual([1080, mode === "story" ? 1920 : frame.height]);
+      }, { base64: bytes.toString("base64"), asset: frame.asset, width: frame.width, height: frame.height, rows: frame.rows, mode });
+      expect(result.size).toEqual([mode === "story" ? 1080 : frame.width, mode === "story" ? 1920 : frame.height]);
       for (const [left, right] of result.slots) {
         expect(left[0]).toBeGreaterThan(245);
         expect(left[2]).toBeLessThan(10);

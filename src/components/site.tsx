@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { frameTreatmentSymbols, type Frame } from "@/core/frames";
+import { frameTreatmentSymbols, slotPhotoIndex, type Frame } from "@/core/frames";
 import { HeaderNav } from "./header-nav";
 import { Reveal } from "./motion";
 import { ThemeToggle } from "./theme-toggle";
@@ -71,10 +71,10 @@ export function SampleFrame({ frame, offset = 0, eager = false }: { frame: Frame
   const hasStickers = Boolean(frame.stickers?.length);
   const signatureTop = footerStart + (1 - footerStart) * (hasStickers ? .56 : .53);
   return <div className="sample-frame" aria-hidden style={style}>
-    {frame.slots.map(({ x, y, w, h }, index) => {
-      const sample = (index + offset) % 6;
+    {frame.slots.map(({ x, y, w, h, rotate }, index) => {
+      const sample = (slotPhotoIndex(frame, index) + offset) % 6;
       return <div className="sample-photo" key={index}
-        style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}>
+        style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%`, transform: rotate ? `rotate(${rotate}deg)` : undefined }}>
         <SamplePhoto sample={sample} sizes={sizes} eager={eager && index === 0} />
       </div>;
     })}
