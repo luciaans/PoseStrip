@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { frames, type Frame } from "@/core/frames";
+import { framePhotoCount, frames, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Photo } from "@/core/photo";
 import { cleanCode, joinRoom, newCode, openHost, signalOrigin, validCode, type GuestState, type Info, type PeerView, type PhotoResult } from "./room";
 import { useBooth } from "./use-booth";
@@ -92,7 +92,7 @@ export function useHostSession(frame: Frame, photos: (Photo | null)[], addPhoto:
     // Edits fire many times a second while a slider moves.
     const timer = setTimeout(async () => {
       const strip = await smallStrip(frame, photos);
-      if (live && strip) room.current?.publish({ name: frame.name, filled: photos.filter(Boolean).length, total: frame.slots.length }, strip);
+      if (live && strip) room.current?.publish({ name: frame.name, filled: photos.filter(Boolean).length, total: framePhotoCount(frame) }, strip);
     }, 250);
     return () => { live = false; clearTimeout(timer); };
   }, [ready, frame, photos]);

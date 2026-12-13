@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { campaigns, campaignBySlug, campaignSchema, eventBoothEnabled } from "../../src/core/campaigns";
-import { frames, frameSchema } from "../../src/core/frames";
+import { boothFrames, catOverlayFrames, eventFrames, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex } from "../../src/core/frames";
 import { defaultEdit, photoPlacement, readImageHeader } from "../../src/core/photo";
 import { telemetrySchema } from "../../supabase/functions/_shared/telemetry";
 
@@ -43,6 +43,40 @@ describe("frame and campaign contracts", () => {
       expect(campaignSchema.safeParse({ ...demo, cta: { label: "Learn more", url } }).success).toBe(false);
     }
     expect(campaignSchema.safeParse({ ...demo, cta: { label: "Learn more", url: "https://example.com/events" } }).success).toBe(true);
+  });
+  it("registers the imported original and event frames with unique IDs and slot photo mapping", () => {
+    expect(new Set(boothFrames.map((frame) => frame.id)).size).toBe(boothFrames.length);
+    for (const id of ["2027-midnight", "christmas"]) {
+      expect(eventFrames.some((frame) => frame.id === id)).toBe(true);
+    }
+    for (const id of ["dear-you-v2", "midnight-bow-v2", "sunday-archive", "velvet-stars", "instant-three", "midnight-bow"]) {
+      const found = frames.find((frame) => frame.id === id);
+      expect(found).toBeDefined();
+      expect(found?.stickers).toBeUndefined();
+    }
+    const bow = frames.find((frame) => frame.id === "midnight-bow")!;
+    expect(bow.slots.length).toBe(8);
+    expect(framePhotoCount(bow)).toBe(4);
+    expect(slotPhotoIndex(bow, 4)).toBe(3);
+    expect(slotPhotoIndex(bow, 7)).toBe(0);
+    for (const id of [
+      "stuck-lany",
+      "miss-me-keshi",
+      "about-you-the-1975",
+      "seasons-wave-to-earth",
+      "backburner-niki",
+      "dance-with-me-bruno-mars",
+      "a-sorrowful-reunion-reality-club",
+      "i-wanna-be-yours-arctic-monkeys",
+    ]) {
+      expect(musicFrames.some((frame) => frame.id === id)).toBe(true);
+    }
+    for (const id of ["velvet-paws", "snack-club", "neko-town", "cat-pop"]) {
+      expect(catOverlayFrames.some((frame) => frame.id === id)).toBe(true);
+    }
+    for (const id of ["dune", "doctor-doom-dark"]) {
+      expect(movieFrames.some((frame) => frame.id === id)).toBe(true);
+    }
   });
 });
 

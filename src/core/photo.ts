@@ -1,4 +1,4 @@
-import { frameTreatmentSymbols, type Frame } from "./frames";
+import { frameTreatmentSymbols, slotPhotoIndex, type Frame } from "./frames";
 
 export type Filter = "Original" | "Mono" | "Sepia" | "Warm Film" | "Cool Fade";
 export type Edit = { zoom: number; x: number; y: number; fit: "cover" | "contain"; mirror: boolean; filter: Filter };
@@ -201,12 +201,27 @@ export function renderStrip(
   const ctx = context(canvas);
   ctx.fillStyle = frame.paper;
   ctx.fillRect(0, 0, width, height);
-  frame.slots.forEach(({ x, y, w, h }, index) => {
-    const bounds = [Math.round(x * width), Math.round(y * height), Math.round(w * width), Math.round(h * height)] as const;
-    ctx.fillStyle = photos[index] ? "#ffffff" : "#d7cec3";
-    ctx.fillRect(...bounds);
-    const photo = photos[index];
-    if (photo) drawPhoto(ctx, photo, ...bounds);
+  frame.slots.forEach(({ x, y, w, h, rotate }, index) => {
+    const left = Math.round(x * width);
+    const top = Math.round(y * height);
+    const slotW = Math.round(w * width);
+    const slotH = Math.round(h * height);
+    const photo = photos[slotPhotoIndex(frame, index)];
+    const fill = photo ? "#ffffff" : "#d7cec3";
+    if (rotate) {
+      const bleed = Math.max(1, Math.ceil(2 * scale));
+      ctx.save();
+      ctx.translate(left + slotW / 2, top + slotH / 2);
+      ctx.rotate((rotate * Math.PI) / 180);
+      ctx.fillStyle = fill;
+      ctx.fillRect(-slotW / 2 - bleed, -slotH / 2 - bleed, slotW + bleed * 2, slotH + bleed * 2);
+      if (photo) drawPhoto(ctx, photo, -slotW / 2 - bleed, -slotH / 2 - bleed, slotW + bleed * 2, slotH + bleed * 2);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = fill;
+      ctx.fillRect(left, top, slotW, slotH);
+      if (photo) drawPhoto(ctx, photo, left, top, slotW, slotH);
+    }
   });
   if (frame.overlay) {
     const overlay = assets?.get(frame.overlay.src);

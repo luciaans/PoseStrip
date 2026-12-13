@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { homeDescription, homeTitle, pageMetadata } from "@/lib/seo";
-import { frameById, frames } from "@/core/frames";
+import { boothFrames, frameById } from "@/core/frames";
 
 export const metadata = {
   ...pageMetadata("/", homeTitle, homeDescription),
@@ -16,7 +16,7 @@ export const metadata = {
 };
 
 export default function Home() {
-  const heroStrips = ["meow-bouquet", "cat-loaf", "cat-club"].map((id) => frameById(id)!);
+  const heroStrips = ["velvet-paws", "snack-club", "neko-town"].map((id) => frameById(id)!);
   const featured = ["after-hours", "blue-note", "sunday-grid", "instant-classic"].map((id) => frameById(id)!);
 
   return <main id="main">
@@ -30,8 +30,8 @@ export default function Home() {
           <Link prefetch={false} href="/frames/" className={cn(buttonVariants({ variant: "outline", size: "lg" }))}>Browse frames <ArrowRight data-icon="inline-end" aria-hidden /></Link>
         </div></Reveal>
         <Reveal className="justify-self-stretch" delay={0.32}><ul className="hero-meta">
-          <li><span className="eyebrow">Frames</span>{frames.length} designs</li>
-          <li><span className="eyebrow">Layouts</span>{new Set(frames.map((frame) => frame.layout)).size} formats</li>
+          <li><span className="eyebrow">Frames</span>{boothFrames.length} designs</li>
+          <li><span className="eyebrow">Layouts</span>{new Set(boothFrames.map((frame) => frame.layout)).size} formats</li>
           <li><span className="eyebrow">Export</span>PNG · JPEG</li>
         </ul></Reveal>
       </div>
