@@ -10,7 +10,8 @@ A Cloudflare Worker with one Durable Object per shared session. It only introduc
 - The server stamps who sent each message. Only the host can address guests, and guests can only address the host.
 - A room closes 2 hours after the host opened it, or when the host leaves. Its code cannot be hosted again.
 - A guest that sends no `hello` within 10 seconds loses its slot when the next person connects.
-- One IP address can open about 60 connections per minute (`ratelimits` in `wrangler.jsonc`).
+- One IP address (IPv6: one /64) can start 10 sessions per minute. This count is exact.
+- All connections from one address are also limited to about 60 per minute (`ratelimits` in `wrangler.jsonc`). Cloudflare only approximates this limit, so do not rely on it.
 
 ## Run locally
 

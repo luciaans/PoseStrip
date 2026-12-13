@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE, HELLO_MS, MAX_GUESTS, MAX_MESSAGE, RATE_LIMIT, overRate, refuse, route, silent } from "../../workers/signal/hub.mjs";
+import { CODE, HELLO_MS, HOST_LIMIT, MAX_GUESTS, MAX_MESSAGE, RATE_LIMIT, addressKey, overRate, refuse, route, silent } from "../../workers/signal/hub.mjs";
 
 const host = { id: "h", role: "host" };
 const guest = (id: string) => ({ id, role: "guest" });
@@ -30,6 +30,14 @@ describe("signal hub", () => {
   it("does not relay an oversized sdpMid", () => {
     const sent = route(guest("g1"), JSON.stringify({ t: "ice", candidate: { candidate: "a", sdpMid: "x".repeat(65) } }), [host, guest("g1")]);
     expect(JSON.parse(sent!.text).candidate.sdpMid).toBeNull();
+  });
+
+  it("limits new sessions per address and counts an IPv6 /64 as one", () => {
+    expect(overRate({ t: 0, n: HOST_LIMIT.messages - 1 }, 1, HOST_LIMIT).over).toBe(false);
+    expect(overRate({ t: 0, n: HOST_LIMIT.messages }, 1, HOST_LIMIT).over).toBe(true);
+    expect(addressKey("2001:db8:1:2:aaaa::1")).toBe(addressKey("2001:db8:1:2::ffff"));
+    expect(addressKey("2001:db8::1")).toBe("2001:db8:0:0");
+    expect(addressKey("203.0.113.7")).toBe("203.0.113.7");
   });
 
   it("caps the number of guests", () => {

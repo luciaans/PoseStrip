@@ -10,6 +10,8 @@ const MAX_SDP = 24_000;
 export const RATE_LIMIT = { messages: 200, windowMs: 10_000 };
 export const ROOM_LIFETIME_MS = 2 * 60 * 60 * 1000;
 export const HELLO_MS = 10_000;
+// New sessions per network address. Each one costs storage writes.
+export const HOST_LIMIT = { messages: 10, windowMs: 60_000 };
 
 // Who may send what. The host answers guests one by one, guests only talk to the host.
 const fromGuest = new Set(["hello", "answer", "ice"]);
@@ -28,9 +30,18 @@ export function refuse(peers, role, used = false) {
   return peers.filter((peer) => peer.role === "guest").length >= MAX_GUESTS ? { code: 4429, reason: "Session is full" } : null;
 }
 
-export function overRate(state, now) {
-  if (now - state.t > RATE_LIMIT.windowMs) return { t: now, n: 1, over: false };
-  return { t: state.t, n: state.n + 1, over: state.n + 1 > RATE_LIMIT.messages };
+export function overRate(state, now, limit = RATE_LIMIT) {
+  if (now - state.t > limit.windowMs) return { t: now, n: 1, over: false };
+  return { t: state.t, n: state.n + 1, over: state.n + 1 > limit.messages };
+}
+
+// One IPv6 user holds a whole /64, so count the prefix, not the full address.
+export function addressKey(ip) {
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  return [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end].slice(0, 4).join(":");
 }
 
 // Copies only known fields, so nothing else a client sends is ever relayed.
