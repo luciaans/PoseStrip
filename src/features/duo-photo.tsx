@@ -151,6 +151,30 @@ export function ViewSwitch({ view, setView, dot }: { view: View; setView: (view:
   </ToggleGroup>;
 }
 
+// A relayed or forgotten camera must not run for hours, so it closes itself.
+const duoSeconds = 10 * 60;
+
+function useDuoLimit(live: boolean, setOpen: (open: boolean) => void) {
+  const [left, setLeft] = useState(duoSeconds);
+  const [expired, setExpired] = useState(false);
+  const close = useRef(setOpen);
+  useEffect(() => { close.current = setOpen; });
+  useEffect(() => {
+    if (!live) return;
+    // Counted from a fixed end time, because background tabs slow their timers down.
+    const end = Date.now() + duoSeconds * 1000;
+    const timer = setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(seconds);
+      if (seconds) return;
+      setExpired(true);
+      close.current(false);
+    }, 1000);
+    return () => { clearInterval(timer); setLeft(duoSeconds); };
+  }, [live]);
+  return { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, expired };
+}
+
 type CardProps = {
   people: number;
   arrange?: ReactNode;
@@ -170,10 +194,11 @@ type CardProps = {
 
 function DuoCard({ people, arrange, open, setOpen, opening, live, combined, aspect, countdown, shoot, message, voice, photo, children }: CardProps) {
   const url = useObjectUrl(photo);
+  const limit = useDuoLimit(live, setOpen);
   return <>
     <div className="monitor-bezel !flex-none">
       <div className="monitor-bar" aria-hidden>
-        <span className={cn("monitor-status", live && "live")}>{live ? "● LIVE" : "○ STANDBY"}</span>
+        <span className={cn("monitor-status", live && "live")}>{live ? `● LIVE ${limit.time}` : "○ STANDBY"}</span>
         <span>{people > 1 ? `${people} IN THE PICTURE` : `UP TO ${maxPeople} PEOPLE`}</span>
       </div>
       <div className={cn("relative grid max-h-[max(14rem,calc(100dvh-30rem))] w-full place-items-center overflow-hidden rounded-[3px] bg-[#222226]", !combined && "aspect-[16/10] max-[690px]:aspect-[4/3]")} style={combined ? { aspectRatio: aspect } : undefined}>
@@ -193,7 +218,7 @@ function DuoCard({ people, arrange, open, setOpen, opening, live, combined, aspe
       {voice.available && <Button variant="outline" size="lg" aria-pressed={voice.muted} onClick={voice.toggle}>{voice.muted ? <MicOff data-icon="inline-start" aria-hidden /> : <Mic data-icon="inline-start" aria-hidden />} {voice.muted ? "Unmute" : "Mute"}</Button>}
       <Button size="lg" variant={open ? "default" : "outline"} className={cn(open && "-order-1 flex-1 basis-48")} disabled={!combined || countdown > 0} onClick={shoot}><Camera data-icon="inline-start" aria-hidden /> Take duo photo</Button>
     </div>
-    <p className="status-message empty:mt-0 empty:min-h-0" role="status">{message}</p>
+    <p className="status-message empty:mt-0 empty:min-h-0" role="status">{limit.expired && !open ? `The duo camera closed after ${duoSeconds / 60} minutes. Open it again to continue.` : message}</p>
     {arrange}
     {!open && <p className="status-message">Up to four people in one picture. Each shot fills the next slot of the strip. You can talk while your duo cameras are open.</p>}
     {open && !opening && !voice.available && <p className="status-message">No microphone. Your friend cannot hear you.</p>}

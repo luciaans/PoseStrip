@@ -58,6 +58,18 @@ test("the host can decline a guest, and a wrong code is refused", async ({ brows
   await expect(lost.getByText("No session with that code. Check the code and try again.")).toBeVisible();
 });
 
+test("the duo camera closes itself after ten minutes", async ({ page }) => {
+  await page.clock.install();
+  await host(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Duo photo" }).click();
+  await page.getByRole("button", { name: "Open duo camera" }).click();
+  await expect(page.getByText(/LIVE (10:00|9:5\d)/)).toBeVisible();
+  await page.clock.fastForward("10:00");
+  await expect(page.getByText("The duo camera closed after 10 minutes.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open duo camera" })).toBeVisible();
+});
+
 test("duo photo: both screens receive the same picture", async ({ browser, page }) => {
   const code = await host(page);
   const guest = await (await browser.newContext()).newPage();
