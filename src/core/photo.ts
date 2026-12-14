@@ -194,6 +194,7 @@ export function renderStrip(
   photos: readonly (Photo | null)[],
   scale: number,
   assets?: ReadonlyMap<string, HTMLImageElement>,
+  emptySlot = "#d7cec3",
 ) {
   canvas.width = Math.round(frame.canvas.width * scale);
   canvas.height = Math.round(frame.canvas.height * scale);
@@ -207,7 +208,7 @@ export function renderStrip(
     const slotW = Math.round(w * width);
     const slotH = Math.round(h * height);
     const photo = photos[slotPhotoIndex(frame, index)];
-    const fill = photo ? "#ffffff" : "#d7cec3";
+    const fill = photo ? "#ffffff" : emptySlot;
     if (rotate) {
       const bleed = Math.max(1, Math.ceil(2 * scale));
       ctx.save();
@@ -265,6 +266,20 @@ export function renderStrip(
   }
 }
 
+// Fills the Story with a blurred copy of `source`, then releases it.
+// Repeated halving then doubling blurs smoothly. Canvas filter support varies on Safari.
+function drawSoftened(ctx: CanvasRenderingContext2D, source: HTMLCanvasElement, passes = 1) {
+  let soft = source;
+  for (const width of [216, 108, 54, 27, 54, 108, 216, 432]) {
+    const next = canvasAt(width, width * 16 / 9);
+    context(next).drawImage(soft, 0, 0, next.width, next.height);
+    releaseCanvas(soft);
+    soft = next;
+  }
+  for (let pass = 0; pass < passes; pass++) ctx.drawImage(soft, 0, 0, 1080, 1920);
+  releaseCanvas(soft);
+}
+
 // 9:16 Instagram Story. Instagram covers the top and bottom with its own controls,
 // so the strip stays inside the middle 1520 of 1920 units.
 export function renderStory(
@@ -292,17 +307,9 @@ export function renderStory(
   if (backdrop === "custom" && image) drawPhoto(ctx, image, 0, 0, 1080, 1920);
   const first = photos.find((photo) => photo);
   if (backdrop === "blur" && first) {
-    // Repeated halving then doubling blurs smoothly. Canvas filter support varies on Safari.
-    let soft = canvasAt(432, 768);
+    const soft = canvasAt(432, 768);
     drawPhoto(context(soft), first, 0, 0, 432, 768);
-    for (const width of [216, 108, 54, 27, 54, 108, 216, 432]) {
-      const next = canvasAt(width, width * 16 / 9);
-      context(next).drawImage(soft, 0, 0, next.width, next.height);
-      releaseCanvas(soft);
-      soft = next;
-    }
-    ctx.drawImage(soft, 0, 0, 1080, 1920);
-    releaseCanvas(soft);
+    drawSoftened(ctx, soft);
     ctx.fillStyle = "#00000040";
     ctx.fillRect(0, 0, 1080, 1920);
   }
@@ -331,36 +338,53 @@ export function renderStory(
       ctx.restore();
     }
   }
+  const fit = Math.min(860 / frame.canvas.width, 1520 / frame.canvas.height);
+  const width = frame.canvas.width * fit;
+  const height = frame.canvas.height * fit;
+  // Everything here comes from the frame itself, so a new frame needs no extra work.
   if (backdrop === "match") {
-    // A light shade keeps the strip distinct from a backdrop of the same paper color.
-    ctx.fillStyle = "#00000024";
-    ctx.fillRect(0, 0, 1080, 1920);
-    ctx.fillStyle = frame.accent;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const symbol = frameTreatmentSymbols[frame.treatment];
-    for (let row = 0; row < 14; row++) {
-      for (let column = 0; column < 7; column++) {
-        ctx.font = `${(row + column) % 3 ? 34 : 56}px Georgia, serif`;
-        ctx.fillText(symbol, column * 170 + (row % 2 ? 115 : 30), row * 145 + 40);
+    const artwork = frame.overlay && assets?.get(frame.overlay.src);
+    if (artwork) {
+      const soft = canvasAt(432, 768);
+      context(soft).drawImage(artwork, 0, 0, 432, 768);
+      // The photo slots are transparent, so stacking the blur lets the artwork colors fill them over the paper.
+      drawSoftened(ctx, soft, 4);
+    } else {
+      ctx.fillStyle = frame.accent;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const symbol = frameTreatmentSymbols[frame.treatment];
+      for (let row = 0; row < 14; row++) {
+        for (let column = 0; column < 7; column++) {
+          ctx.font = `${(row + column) % 3 ? 34 : 56}px Georgia, serif`;
+          ctx.fillText(symbol, column * 170 + (row % 2 ? 115 : 30), row * 145 + 40);
+        }
       }
     }
-    // Frames with stickers repeat them large in the corners.
-    const corners = [[30, 190], [790, 330], [30, 1380], [790, 1500]];
-    frame.stickers?.slice(0, corners.length).forEach((sticker, index) => {
-      const image = assets?.get(sticker.src);
-      if (!image?.naturalWidth) return;
-      const fit = Math.min(260 / image.naturalWidth, 260 / image.naturalHeight);
-      ctx.drawImage(image, corners[index][0], corners[index][1], image.naturalWidth * fit, image.naturalHeight * fit);
-    });
+    // Two blank prints of the same frame, fanned out behind the strip.
+    const print = canvasAt(1, 1);
+    try {
+      renderStrip(print, frame, [], fit * scale, assets, artwork ? frame.paper : `${frame.accent}40`);
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(540 + side * 390, 960 + side * 130);
+        ctx.rotate(side * .16);
+        ctx.shadowColor = "#00000059";
+        ctx.shadowBlur = 40 * scale;
+        ctx.drawImage(print, -width / 2, -height / 2, width, height);
+        ctx.restore();
+      }
+    } finally {
+      releaseCanvas(print);
+    }
+    // The shade keeps the strip with the photos in front.
+    ctx.fillStyle = "#00000033";
+    ctx.fillRect(0, 0, 1080, 1920);
   }
 
   const strip = canvasAt(1, 1);
   try {
-    const fit = Math.min(860 / frame.canvas.width, 1520 / frame.canvas.height);
     renderStrip(strip, frame, photos, fit * scale, assets);
-    const width = frame.canvas.width * fit;
-    const height = frame.canvas.height * fit;
     ctx.shadowColor = "#00000066";
     ctx.shadowBlur = 48 * scale;
     ctx.shadowOffsetY = 20 * scale;
