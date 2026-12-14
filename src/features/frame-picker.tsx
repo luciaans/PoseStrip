@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Check, LayoutGrid, X } from "lucide-react";
 import { SampleFrame } from "@/components/site";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -78,7 +78,7 @@ export function FramePicker({ frame, available, disabled, onChange }: { frame: F
         <span className="truncate">{frame.name}</span>
         <span className="text-xs font-normal text-muted-foreground">{frame.layout}</span>
       </span>
-      <ChevronRight aria-hidden />
+      <LayoutGrid className="text-muted-foreground" aria-hidden />
     </DialogTrigger>
 
       {/* A touch opening focuses the popup, so the keyboard does not cover the frames. */}
@@ -98,7 +98,7 @@ export function FramePicker({ frame, available, disabled, onChange }: { frame: F
         {collections.length > 1 && <ToggleGroup aria-label="Collections" variant="outline" spacing={1.5} className="w-full flex-wrap" value={[shown]}
           onValueChange={([next]) => { if (next !== undefined) { setQuery(""); setTab(String(next)); list.current?.scrollTo(0, 0); } }}>
           {[{ value: "All", short: "All" }, ...collections].map(({ value, short }) => <ToggleGroupItem key={value} value={value}
-            className="rounded-full px-3 pointer-coarse:h-10 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{short}</ToggleGroupItem>)}
+            className="rounded-lg px-3 pointer-coarse:h-10 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{short}</ToggleGroupItem>)}
         </ToggleGroup>}
         <div ref={list} onKeyDown={moveFocus} className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-[env(safe-area-inset-bottom)]">
           {!groups.length && <p role="status" className="py-4 text-center text-muted-foreground">No frame matches that search.</p>}

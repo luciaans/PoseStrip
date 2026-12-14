@@ -19,7 +19,7 @@ function allowed(path) {
   if (path.split("/").some((part) => part.startsWith(".")) || /\.(?:pem|key|env|map|md|sql|toml|lock|ya?ml)$/i.test(path)) return false;
   if (/^_next\/static\//.test(path)) return /\.(?:js|css|woff2|json)$/.test(path);
   if (top === "samples") return /^samples\/pose-[0-5](?:-120|-240)?\.webp$/.test(path);
-  if (top === "frames" && path.endsWith(".webp")) return /^frames\/(?:(?:events|originals|music|cats|movies)\/webp\/[a-z0-9-]+|sticker-previews\/[a-z0-9/-]+)-v[1-9]\d*\.webp$/.test(path);
+  if (top === "frames" && path.endsWith(".webp")) return /^frames\/(?:(?:events|originals|music|cats|movies|f1)\/webp\/[a-z0-9-]+|sticker-previews\/[a-z0-9/-]+)-v[1-9]\d*\.webp$/.test(path);
   if (top === "frames" && path.endsWith(".png")) return /^frames\/[a-z0-9/-]+-v[1-9]\d*\.png$/.test(path);
   if (top === "brands") return /^brands\/[a-z0-9/-]+-v[1-9]\d*\.png$/.test(path);
   if (["_headers", "robots.txt", "sitemap.xml", "favicon.ico", "404.html", "404/index.html"].includes(path)) return true;
