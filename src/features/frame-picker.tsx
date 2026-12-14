@@ -1,82 +1,120 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { X } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { SampleFrame } from "@/components/site";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxList, ComboboxTrigger } from "@/components/ui/combobox";
 import { frameCollections, type Frame } from "@/core/frames";
-
-type Group = { value: string; items: Frame[] };
 
 // The collection name is part of the searched text, so "f1" or "cat" finds frames that do not say so.
 const collectionOf = new Map(frameCollections.flatMap((group) => group.items.map((frame) => [frame.id, group.value])));
-const searchText = (frame: Frame) => `${frame.name} ${frame.layout} ${collectionOf.get(frame.id)}`;
+const searchText = (frame: Frame) => `${frame.name} ${frame.layout} ${collectionOf.get(frame.id)}`.toLowerCase();
+
+function Thumbnail({ frame, height }: { frame: Frame; height: string }) {
+  return <span className="block" style={{ width: `min(100%, calc(${height} * ${frame.canvas.width / frame.canvas.height}))` }}><SampleFrame frame={frame} /></span>;
+}
+
+// Arrow keys move between cards by where they are on screen, across collections and column counts.
+function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-frame]")];
+  const at = cards.indexOf(event.target as HTMLButtonElement);
+  if (at < 0) return;
+  const from = cards[at].getBoundingClientRect();
+  let next: HTMLButtonElement | undefined;
+  if (event.key === "ArrowLeft") next = cards[at - 1];
+  else if (event.key === "ArrowRight") next = cards[at + 1];
+  else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    const down = event.key === "ArrowDown" ? 1 : -1;
+    const distance = (card: Element) => {
+      const box = card.getBoundingClientRect();
+      return [(box.top - from.top) * down, Math.abs(box.left - from.left)];
+    };
+    next = cards.filter((card) => distance(card)[0] > 1)
+      .sort((a, b) => distance(a)[0] - distance(b)[0] || distance(a)[1] - distance(b)[1])[0];
+  } else return;
+  event.preventDefault();
+  next?.focus();
+}
 
 export function FramePicker({ frame, available, disabled, onChange }: { frame: Frame; available: Frame[]; disabled: boolean; onChange: (next: Frame) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("");
+  const popup = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const { contains } = ComboboxPrimitive.useFilter();
   const collections = frameCollections
     .map((group) => ({ ...group, items: group.items.filter((item) => available.includes(item)) }))
     .filter((group) => group.items.length);
+  const needle = query.trim().toLowerCase();
   // A search always covers every collection.
-  const shown = query.trim() ? "All" : tab;
-  const groups: Group[] = collections
+  const shown = needle ? "All" : tab;
+  const groups = collections
     .filter((group) => shown === "All" || group.value === shown)
-    .map(({ value, items }) => ({ value, items: items.filter((item) => contains(searchText(item), query.trim())) }))
+    .map(({ value, items }) => ({ value, items: items.filter((item) => searchText(item).includes(needle)) }))
     .filter((group) => group.items.length);
 
-  return <div className="frame-select">
-    <Combobox items={groups} filter={null} grid value={frame} onValueChange={(next: Frame | null) => { if (next) onChange(next); }}
-      inputValue={query} onInputValueChange={setQuery} itemToStringLabel={searchText} disabled={disabled} modal
-      onOpenChangeComplete={(next) => { if (next) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }}
-      open={open} onOpenChange={(next) => {
-        // Every opening starts on the collection of the current frame.
-        if (next) { setQuery(""); setTab(collectionOf.get(frame.id) ?? "All"); }
-        setOpen(next);
-      }}>
-      <ComboboxPrimitive.Label>Frame</ComboboxPrimitive.Label>
-      <ComboboxTrigger data-value={frame.id} render={<Button variant="outline" className="h-10 min-w-0 flex-1 justify-between pointer-coarse:h-11" />}>
-        <span className="truncate">{frame.name} <span className="font-normal text-muted-foreground">· {frame.layout}</span></span>
-      </ComboboxTrigger>
-      <ComboboxContent align="end" aria-label="Choose a frame"
-        className="frame-popup flex w-120 flex-col max-[690px]:h-dvh max-[690px]:max-h-none max-[690px]:w-screen max-[690px]:max-w-none max-[690px]:rounded-none">
-        <div className="flex items-center gap-2 p-2">
-          <ComboboxInput className="h-10 min-w-0 flex-1" showTrigger={false} aria-label="Search frames" placeholder="Search all frames" />
-          <Button variant="ghost" size="icon" className="size-11 min-[691px]:hidden" aria-label="Close frame list" onClick={() => setOpen(false)}><X aria-hidden /></Button>
+  function toggle(next: boolean) {
+    // Every opening starts on the collection of the current frame.
+    if (next) { setQuery(""); setTab(collectionOf.get(frame.id) ?? "All"); }
+    setOpen(next);
+  }
+
+  function choose(next: Frame) {
+    setOpen(false);
+    if (next !== frame) onChange(next);
+  }
+
+  return <Dialog open={open} onOpenChange={toggle}
+    onOpenChangeComplete={(next) => { if (next) list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" }); }}>
+    {/* A real dialog trigger, so Base UI knows when it was opened by touch. */}
+    <DialogTrigger data-value={frame.id} disabled={disabled} render={<Button variant="outline" className="mb-3 h-auto w-full justify-start gap-3 py-2 text-left whitespace-normal" />}>
+      <span className="grid h-14 w-12 shrink-0 place-items-center"><Thumbnail frame={frame} height="3.5rem" /></span>
+      <span className="grid min-w-0 flex-1">
+        <span className="text-xs font-normal text-muted-foreground">Choose your frame</span>
+        <span className="truncate">{frame.name}</span>
+        <span className="text-xs font-normal text-muted-foreground">{frame.layout}</span>
+      </span>
+      <ChevronRight aria-hidden />
+    </DialogTrigger>
+
+      {/* A touch opening focuses the popup, so the keyboard does not cover the frames. */}
+      <DialogContent ref={popup} initialFocus={(type) => type === "touch" ? popup.current : search.current} showCloseButton={false}
+        className="flex h-[85dvh] flex-col gap-3 sm:max-w-4xl max-[690px]:top-0 max-[690px]:left-0 max-[690px]:h-dvh max-[690px]:max-w-none max-[690px]:translate-x-0 max-[690px]:translate-y-0 max-[690px]:rounded-none">
+        <div className="flex items-center justify-between">
+          <DialogTitle>Choose your frame</DialogTitle>
+          <DialogClose render={<Button variant="ghost" size="icon" className="size-11" aria-label="Close frame list" />}><X aria-hidden /></DialogClose>
         </div>
-        {collections.length > 1 && <ToggleGroup aria-label="Collections" variant="outline" spacing={1.5} className="w-full flex-wrap px-2 pb-2" value={[shown]}
+        <Input ref={search} type="search" className="h-10 shrink-0" aria-label="Search frames" placeholder="Search all frames"
+          value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown") return;
+            e.preventDefault();
+            list.current?.querySelector<HTMLButtonElement>("button[data-frame]")?.focus();
+          }} />
+        {collections.length > 1 && <ToggleGroup aria-label="Collections" variant="outline" spacing={1.5} className="w-full flex-wrap" value={[shown]}
           onValueChange={([next]) => { if (next !== undefined) { setQuery(""); setTab(String(next)); list.current?.scrollTo(0, 0); } }}>
           {[{ value: "All", short: "All" }, ...collections].map(({ value, short }) => <ToggleGroupItem key={value} value={value}
             className="rounded-full px-3 pointer-coarse:h-10 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{short}</ToggleGroupItem>)}
         </ToggleGroup>}
-        <ComboboxEmpty>No frame matches that search.</ComboboxEmpty>
-        <ComboboxList ref={list} className="max-h-[min(26rem,calc(var(--available-height)-7.5rem))] min-h-0 px-2 pt-0 max-[690px]:max-h-none max-[690px]:flex-1 max-[690px]:pb-[env(safe-area-inset-bottom)]">
-          {(group: Group) => <ComboboxGroup key={group.value} items={group.items}>
-            <ComboboxLabel className="sticky top-0 z-10 bg-popover">{group.value}</ComboboxLabel>
-            {Array.from({ length: Math.ceil(group.items.length / 2) }, (_, row) => <ComboboxPrimitive.Row key={row} className="grid grid-cols-2 gap-2 pb-2">
-              {group.items.slice(row * 2, row * 2 + 2).map((item) => <FrameCard key={item.id} frame={item} />)}
-            </ComboboxPrimitive.Row>)}
-          </ComboboxGroup>}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  </div>;
-}
-
-function FrameCard({ frame }: { frame: Frame }) {
-  // The text color override keeps the highlight style from recoloring the lettering on the frame art.
-  return <ComboboxItem value={frame}
-    className="h-full scroll-mt-8 flex-col justify-start gap-1.5 p-2 text-center ring-inset not-data-[variant=destructive]:data-highlighted:**:text-[inherit] aria-selected:bg-accent aria-selected:font-medium aria-selected:ring-2 aria-selected:ring-ring [&>span.absolute]:top-2 [&>span.absolute]:size-5 [&>span.absolute]:rounded-full [&>span.absolute]:bg-primary [&>span.absolute]:text-primary-foreground">
-    <span className="grid h-28 w-full place-items-center max-[690px]:h-40">
-      <span className="block [--thumb:7rem] max-[690px]:[--thumb:10rem]" style={{ width: `min(100%, calc(var(--thumb) * ${frame.canvas.width / frame.canvas.height}))` }}><SampleFrame frame={frame} /></span>
-    </span>
-    <span className="line-clamp-2 leading-tight">{frame.name}</span>
-    <span className="text-xs font-normal text-muted-foreground">{frame.layout}</span>
-  </ComboboxItem>;
+        <div ref={list} onKeyDown={moveFocus} className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-[env(safe-area-inset-bottom)]">
+          {!groups.length && <p role="status" className="py-4 text-center text-muted-foreground">No frame matches that search.</p>}
+          {groups.map((group) => <section key={group.value} aria-label={group.value}>
+            <h3 className="py-2 text-xs font-medium text-muted-foreground">{group.value}</h3>
+            <div className="grid grid-cols-4 gap-2 max-[690px]:grid-cols-2">
+              {group.items.map((item) => <button key={item.id} type="button" data-frame={item.id} aria-current={item === frame || undefined} onClick={() => choose(item)}
+                className="relative flex scroll-m-2 flex-col items-center gap-1.5 rounded-lg p-2 text-center outline-none ring-inset hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-accent aria-current:font-medium aria-current:ring-2 aria-current:ring-ring">
+                <span className="grid h-40 w-full place-items-center"><Thumbnail frame={item} height="10rem" /></span>
+                <span className="line-clamp-2 leading-tight">{item.name}</span>
+                <span className="text-xs font-normal text-muted-foreground">{item.layout}</span>
+                {item === frame && <span aria-hidden className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span>}
+              </button>)}
+            </div>
+          </section>)}
+        </div>
+      </DialogContent>
+  </Dialog>;
 }

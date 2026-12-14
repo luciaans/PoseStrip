@@ -214,7 +214,7 @@ function Range({ label, value, min, max, change }: { label: string; value: numbe
 function Choice<T extends string>({ label, value, items, disabled, change }: { label: string; value: T; items: Record<T, string>; disabled?: boolean; change: (value: T) => void }) {
   const id = useId();
   return <div className="choice"><span id={id}>{label}</span>
-    <Select items={items} value={value} disabled={disabled} onValueChange={(next) => { if (next !== null) change(next); }}>
+    <Select items={items} value={value} disabled={disabled} modal={false} onValueChange={(next) => { if (next !== null) change(next); }}>
       <SelectTrigger aria-labelledby={id} className="min-w-28 pointer-coarse:data-[size=default]:h-11"><SelectValue /></SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="end">
         {Object.entries<string>(items).map(([key, text]) => <SelectItem key={key} value={key as T} className="min-h-8 pointer-coarse:min-h-11">{text}</SelectItem>)}

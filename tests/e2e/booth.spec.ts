@@ -6,11 +6,13 @@ async function choose(page: Page, label: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+const frameTrigger = (page: Page) => page.getByRole("button", { name: /^Choose your frame/ });
+
 async function chooseFrame(page: Page, name: string) {
-  await page.getByRole("combobox", { name: "Frame", exact: true }).click();
-  // The list opens on the current collection, and searching covers all of them.
-  await page.getByRole("combobox", { name: "Search frames" }).fill(name);
-  await page.getByRole("gridcell", { name: new RegExp(`^${name} `) }).click();
+  await frameTrigger(page).click();
+  // The dialog opens on the current collection, and searching covers all of them.
+  await page.getByRole("searchbox", { name: "Search frames" }).fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${name} `) }).click();
 }
 
 async function syntheticPhoto(page: Page) {
@@ -37,10 +39,10 @@ test("landing and directory work at 320px and reach the selected frame", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("link", { name: "Browse frames" }).click();
   await page.getByRole("link", { name: /Instant Classic/ }).click();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
+  await expect(frameTrigger(page)).toHaveAttribute("data-value", "instant-classic");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
+  await expect(frameTrigger(page)).toHaveAttribute("data-value", "instant-classic");
 });
 
 const eventFrames = [
@@ -96,14 +98,14 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
   await expect(cards.first()).toBeFocused();
   await expect(cards.first()).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", eventFrames[0].id);
+  await expect(frameTrigger(page)).toHaveAttribute("data-value", eventFrames[0].id);
 });
 
 for (const frame of eventFrames) {
   test(`${frame.name} fits all photo slots and preserves the artwork in export`, async ({ page }) => {
     await page.goto("/frames/");
     await page.locator(`a[href="/booth/?frame=${frame.id}"]`).click();
-    await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", frame.id);
+    await expect(frameTrigger(page)).toHaveAttribute("data-value", frame.id);
     const photo = await syntheticPhoto(page);
     await page.locator('input[type="file"][multiple]').setInputFiles(frame.rows.map((_, index) => ({ ...photo, name: `slot-${index}.png` })));
     const preview = page.getByRole("img", { name: `${frame.name} strip with ${frame.rows.length} of ${frame.rows.length} photos filled` });
@@ -222,7 +224,7 @@ test("recovers from denied camera and corrupt input without losing the selected 
   expect(bytes.readUInt16BE()).toBe(0xffd8);
   await page.getByRole("button", { name: "Start over" }).click();
   await expect(page.getByRole("button", { name: "Photo 1, empty" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
+  await expect(frameTrigger(page)).toHaveAttribute("data-value", "instant-classic");
 });
 
 test("retries camera selection when devices lack facing-mode metadata", async ({ page, context }) => {
@@ -356,8 +358,8 @@ test("demo QR resolves to the themed booth and an unknown slug gives a public pa
   await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
   await page.getByRole("link", { name: "Open demo booth" }).click();
   await expect(page.getByRole("heading", { name: "PoseStrip Demo Event" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Frame", exact: true }).click();
-  await expect(page.getByRole("gridcell")).toHaveCount(2);
+  await frameTrigger(page).click();
+  await expect(page.getByRole("dialog").locator("[data-frame]")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(page.getByText("Share optional event statistics")).toHaveCount(0);
   await page.goto("/booth/?slug=missing");
@@ -633,53 +635,79 @@ test("the photo editor can be dragged and resized", async ({ page }) => {
   expect((await preview.boundingBox())!.width).toBeGreaterThan(small + 100);
 });
 
-test("the frame list is searchable by keyboard and fills the screen on a phone", async ({ page }) => {
+test("the frame dialog is searchable by keyboard and fills the screen on a phone", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (message) => { if (/Content Security Policy/i.test(message.text())) problems.push(message.text()); });
   await page.setViewportSize({ width: 390, height: 740 });
   await page.goto("/booth/?frame=instant-classic");
-  const trigger = page.getByRole("combobox", { name: "Frame", exact: true });
+  const trigger = frameTrigger(page);
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const list = page.getByRole("dialog", { name: "Choose a frame" });
-  await expect(list).toBeInViewport();
-  await expect.poll(() => list.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 740 }); // after the zoom-in
-  const search = page.getByRole("combobox", { name: "Search frames" });
+  const dialog = page.getByRole("dialog", { name: "Choose your frame" });
+  await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 740 }); // after the zoom-in
+  const search = page.getByRole("searchbox", { name: "Search frames" });
   await expect(search).toBeFocused();
   await search.fill("no such frame");
   await expect(page.getByText("No frame matches that search.")).toBeVisible();
+  const cards = dialog.locator("[data-frame]");
   await search.fill("cherry");
-  await expect(page.getByRole("gridcell")).toHaveCount(1);
+  await expect(cards).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(trigger).toHaveAttribute("data-value", "cherry-pop");
   await expect(trigger).toBeFocused();
   await trigger.click();
-  // Opens on the collection of the current frame, two cards to a row.
-  const collections = page.getByRole("group", { name: "Collections" });
+  // Opens on the collection of the current frame, with that frame in view.
+  const collections = dialog.getByRole("group", { name: "Collections" });
   await expect(collections.getByRole("button", { name: "Originals" })).toHaveAttribute("aria-pressed", "true");
-  const current = page.getByRole("gridcell", { name: /^Cherry Pop / });
-  await expect(current).toHaveAttribute("aria-selected", "true");
+  const current = dialog.getByRole("button", { name: /^Cherry Pop / });
+  await expect(current).toHaveAttribute("aria-current", "true");
   await expect(current).toBeInViewport();
-  await expect(current.getByText("3-cut")).toHaveCSS("position", "static"); // the check badge style stays on the badge
-  await expect(current).not.toHaveCSS("box-shadow", "none"); // the selected ring
-  await collections.getByRole("button", { name: "Movies" }).focus();
+  await collections.getByRole("button", { name: "F1" }).focus();
   await page.keyboard.press("Enter");
-  const cards = page.getByRole("gridcell");
-  await expect(cards).toHaveCount(2);
-  const [left, right] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
-  expect(right!.y).toBe(left!.y);
-  expect(right!.x).toBeGreaterThan(left!.x);
-  // Arrow keys follow the grid.
-  await search.focus();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowRight");
-  await expect(cards.nth(1)).toHaveAttribute("data-highlighted", "");
-  await page.keyboard.press("ArrowLeft");
-  await expect(cards.nth(0)).toHaveAttribute("data-highlighted", "");
-  await collections.getByRole("button", { name: "All" }).click();
-  await expect.poll(() => cards.count()).toBeGreaterThan(30);
-  await page.getByRole("button", { name: "Close frame list" }).click();
-  await expect(list).toBeHidden();
+  const tops = () => cards.evaluateAll((items) => items.slice(0, 4).map((item) => (item as HTMLElement).offsetTop));
+  await expect.poll(async () => { const [a, b, c] = await tops(); return a === b && c > a; }).toBe(true);
+  // Arrow keys follow the two columns.
+  await cards.nth(0).focus();
+  for (const [key, index] of [["ArrowRight", 1], ["ArrowDown", 3], ["ArrowLeft", 2], ["ArrowUp", 0]] as const) {
+    await page.keyboard.press(key);
+    await expect(cards.nth(index)).toBeFocused();
+  }
+  await dialog.getByRole("button", { name: "Close frame list" }).click();
+  await expect(dialog).toBeHidden();
   expect(problems).toEqual([]);
+});
+
+test("on a desktop the frame dialog has four columns and the page scrolls with a select open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto("/booth/?frame=instant-classic");
+  await frameTrigger(page).click();
+  const cards = page.getByRole("dialog").locator("[data-frame]");
+  await page.getByRole("dialog").getByRole("button", { name: "All", exact: true }).click();
+  await expect.poll(() => cards.evaluateAll((items) => new Set(items.slice(0, 4).map((item) => (item as HTMLElement).offsetTop)).size)).toBe(1);
+  await cards.first().hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => cards.first().evaluate((card) => card.closest(".overflow-y-auto")!.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Size", exact: true }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(100, 300);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  await expect(page.getByRole("listbox")).toBeVisible();
+});
+
+test("a tap opens the frame dialog without focusing the search box", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.goto("/booth/?frame=instant-classic");
+  await frameTrigger(page).tap();
+  const dialog = page.getByRole("dialog", { name: "Choose your frame" });
+  await expect(dialog).toBeFocused(); // a focused search box would raise the keyboard
+  await dialog.getByRole("button", { name: /^Night Market / }).tap();
+  await expect(frameTrigger(page)).toHaveAttribute("data-value", "night-market");
+  await context.close();
 });
