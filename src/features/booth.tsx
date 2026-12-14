@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Camera, CameraOff, Download, ImagePlus, Maximize2, RotateCcw, Share2, SwitchCamera, Timer, X } from "lucide-react";
 import { BoothSkeleton } from "@/components/booth-skeleton";
 import { Pop, Reveal } from "@/components/motion";
@@ -12,15 +12,16 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { campaignBySlug, eventBoothEnabled, type Campaign } from "@/core/campaigns";
-import { boothFrames, frameById, framePhotoCount, slotPhotoIndex, type Frame } from "@/core/frames";
+import { boothFrames, framePhotoCount, slotPhotoIndex, type Frame } from "@/core/frames";
 import { drawPhoto, loadFrameAssets, releaseCanvas, renderStrip, type Edit, type ExportType, type Filter, type Photo, type Story } from "@/core/photo";
 import { defaultStory, StoryDesigner } from "./story-designer";
+import { FramePicker } from "./frame-picker";
 import { useDragZoom } from "./use-drag-zoom";
 import { useFloating } from "./use-floating";
 import checkIcon from "./check-icon.json";
@@ -210,13 +211,23 @@ function Range({ label, value, min, max, change }: { label: string; value: numbe
     <Slider label={label} value={[value]} min={min} max={max} step={.05} onValueChange={(next) => change(Array.isArray(next) ? next[0] : next as number)} /></div>;
 }
 
+function Choice<T extends string>({ label, value, items, disabled, change }: { label: string; value: T; items: Record<T, string>; disabled?: boolean; change: (value: T) => void }) {
+  const id = useId();
+  return <div className="choice"><span id={id}>{label}</span>
+    <Select items={items} value={value} disabled={disabled} onValueChange={(next) => { if (next !== null) change(next); }}>
+      <SelectTrigger aria-labelledby={id} className="min-w-28 pointer-coarse:data-[size=default]:h-11"><SelectValue /></SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="end">
+        {Object.entries<string>(items).map(([key, text]) => <SelectItem key={key} value={key as T} className="min-h-8 pointer-coarse:min-h-11">{text}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  </div>;
+}
+
 function PhotoEditor({ edit, update }: { edit: Edit; update: (edit: Partial<Edit>) => void }) {
   return <div className="editor">
     <div className="editor-row">
-      <label>Crop <NativeSelect value={edit.fit} onChange={(e) => update({ fit: e.target.value as Edit["fit"] })}><NativeSelectOption value="cover">Fill slot</NativeSelectOption><NativeSelectOption value="contain">Fit photo</NativeSelectOption></NativeSelect></label>
-      <label>Filter <NativeSelect value={edit.filter} onChange={(e) => update({ filter: e.target.value as Filter })}>
-        {["Original", "Mono", "Sepia", "Warm Film", "Cool Fade"].map((name) => <NativeSelectOption key={name}>{name}</NativeSelectOption>)}
-      </NativeSelect></label>
+      <Choice<Edit["fit"]> label="Crop" value={edit.fit} items={{ cover: "Fill slot", contain: "Fit photo" }} change={(fit) => update({ fit })} />
+      <Choice<Filter> label="Filter" value={edit.filter} items={{ Original: "Original", Mono: "Mono", Sepia: "Sepia", "Warm Film": "Warm Film", "Cool Fade": "Cool Fade" }} change={(filter) => update({ filter })} />
     </div>
     <Range label="Zoom" value={edit.zoom} min={1} max={3} change={(zoom) => update({ zoom })} />
     <Range label="Move horizontally" value={edit.x} min={-1} max={1} change={(x) => update({ x })} />
@@ -394,27 +405,24 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
 
       <section className="print-panel" aria-labelledby="print-heading"><Reveal delay={.1}><Card><CardContent>
         <div className="studio-title"><h2 id="print-heading">Your strip</h2></div>
-        <div className="frame-select"><label htmlFor="frame">Frame</label><NativeSelect id="frame" value={frame.id} disabled={busy}
-          onChange={(e) => { const next = frameById(e.target.value); if (next) { setEditing(false); booth.fitFrame(framePhotoCount(next)); selectFrame(next); } }}>
-          {available.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name} · {item.layout}</NativeSelectOption>)}</NativeSelect></div>
+        <FramePicker frame={frame} available={available} disabled={busy}
+          onChange={(next) => { setEditing(false); booth.fitFrame(framePhotoCount(next)); selectFrame(next); }} />
         <div className="strip-stage"><Reveal key={frame.id}><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></Reveal>
           <Button variant="outline" size="sm" className="absolute right-2 bottom-2" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 data-icon="inline-start" aria-hidden /> Zoom</Button>
         </div>
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
         <div className="output-settings">
-          <label>Size <NativeSelect value={vertical ? "story" : "strip"} disabled={phase === "exporting"} onChange={(e) => {
+          <Choice label="Size" value={vertical ? "story" : "strip"} items={{ strip: "Strip only", story: "IG Story 9:16" }} disabled={phase === "exporting"} change={(size) => {
             booth.discardOutput();
-            setVertical(e.target.value === "story");
-            setDesigning(e.target.value === "story");
-          }}>
-            <NativeSelectOption value="strip">Strip only</NativeSelectOption><NativeSelectOption value="story">IG Story 9:16</NativeSelectOption></NativeSelect></label>
+            setVertical(size === "story");
+            setDesigning(size === "story");
+          }} />
           {vertical && <Button variant="outline" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</Button>}
-          <label>Format <NativeSelect value={format} disabled={phase === "exporting"} onChange={(e) => {
+          <Choice<ExportType> label="Format" value={format} items={{ "image/png": "PNG", "image/jpeg": "JPEG" }} disabled={phase === "exporting"} change={(next) => {
             booth.discardOutput();
-            setFormat(e.target.value as ExportType);
-          }}>
-            <NativeSelectOption value="image/png">PNG</NativeSelectOption><NativeSelectOption value="image/jpeg">JPEG</NativeSelectOption></NativeSelect></label>
+            setFormat(next);
+          }} />
           <label className="check-label"><Checkbox checked={smaller} disabled={phase === "exporting"} onCheckedChange={(checked) => {
             booth.discardOutput();
             setSmaller(checked);

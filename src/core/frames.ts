@@ -496,6 +496,16 @@ export const movieFrames = [
 
 export const boothFrames = [...frames, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...eventFrames];
 
+// Picker groups, in the order of the /frames/ page. Every sticker frame that is not F1 is a cat one.
+export const frameCollections = [
+  { value: "PoseStrip Originals", short: "Originals", items: frames.filter((frame) => !frame.stickers?.length) },
+  { value: "Music", short: "Music", items: musicFrames },
+  { value: "Movies", short: "Movies", items: movieFrames },
+  { value: "F1 Editions", short: "F1", items: f1Editions },
+  { value: "Cat Editions", short: "Cats", items: [...catOverlayFrames, ...frames.filter((frame) => frame.stickers?.length && !f1Editions.includes(frame))] },
+  { value: "Christmas & New Year", short: "Christmas & New Year", items: eventFrames },
+];
+
 export function frameById(id: string | null | undefined) {
   return boothFrames.find((frame) => frame.id === id);
 }
