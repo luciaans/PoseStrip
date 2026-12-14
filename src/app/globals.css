@@ -270,7 +270,6 @@ body:has(.frames-page) .site-header { background: var(--background); }
 .edit-preview { width: 100%; height: auto; max-height: 150px; object-fit: contain; cursor: grab; touch-action: none; }
 .edit-preview:active { cursor: grabbing; }
 .editor { display: contents; }
-.frame-select { justify-content: space-between; margin-bottom: 11px; }
 .strip-stage { position: relative; display: grid; place-items: center; min-height: 300px; padding: 20px 16px 54px; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); }
 .preview-sheet { max-width: 100%; height: auto; position: relative; background: var(--card); box-shadow: 0 6px 18px #1b1b1e1f; }
 .preview-sheet canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -383,7 +382,7 @@ body:has(.frames-page) .site-header { background: var(--background); }
 
 .consent-line a { color: var(--ring); text-decoration: underline; text-underline-offset: 3px; }
 .editor-row, .output-settings, .consent-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.choice, .frame-select { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 500; }
+.choice { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 500; }
 .check-label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: .84rem; cursor: pointer; }
 .range-label { display: grid; grid-template-columns: minmax(110px, 140px) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 36px; font-size: .8rem; }
 .editor .range-label, .editor .check-label { grid-column: 1 / -1; }
@@ -392,8 +391,6 @@ body:has(.frames-page) .site-header { background: var(--background); }
 .story-controls label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .story-controls .check-label { justify-content: flex-start; }
 @media (max-width: 690px) {
-  /* The frame list is a full screen sheet on phones. Base UI positions it with inline styles. */
-  div:has(> .frame-popup) { position: fixed !important; inset: 0 !important; transform: none !important; }
   .booth-actions > button:not([data-icon-only]) { flex: 1 1 0; min-height: 44px; }
 }
 }
