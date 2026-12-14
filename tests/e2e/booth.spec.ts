@@ -1,6 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+async function choose(page: Page, label: string, option: string) {
+  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+async function chooseFrame(page: Page, name: string) {
+  await page.getByRole("combobox", { name: "Frame", exact: true }).click();
+  // The list opens on the current collection, and searching covers all of them.
+  await page.getByRole("combobox", { name: "Search frames" }).fill(name);
+  await page.getByRole("gridcell", { name: new RegExp(`^${name} `) }).click();
+}
+
 async function syntheticPhoto(page: Page) {
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
@@ -25,10 +37,10 @@ test("landing and directory work at 320px and reach the selected frame", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("link", { name: "Browse frames" }).click();
   await page.getByRole("link", { name: /Instant Classic/ }).click();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
 });
 
 const eventFrames = [
@@ -84,14 +96,14 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
   await expect(cards.first()).toBeFocused();
   await expect(cards.first()).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue(eventFrames[0].id);
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", eventFrames[0].id);
 });
 
 for (const frame of eventFrames) {
   test(`${frame.name} fits all photo slots and preserves the artwork in export`, async ({ page }) => {
     await page.goto("/frames/");
     await page.locator(`a[href="/booth/?frame=${frame.id}"]`).click();
-    await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue(frame.id);
+    await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", frame.id);
     const photo = await syntheticPhoto(page);
     await page.locator('input[type="file"][multiple]').setInputFiles(frame.rows.map((_, index) => ({ ...photo, name: `slot-${index}.png` })));
     const preview = page.getByRole("img", { name: `${frame.name} strip with ${frame.rows.length} of ${frame.rows.length} photos filled` });
@@ -99,9 +111,9 @@ for (const frame of eventFrames) {
       .toEqual([Math.round(frame.width * 480 / frame.height), 480]);
 
     for (const mode of ["png", "jpg", "story"] as const) {
-      await page.getByRole("combobox", { name: "Format", exact: true }).selectOption(mode === "jpg" ? "image/jpeg" : "image/png");
+      await choose(page, "Format", mode === "jpg" ? "JPEG" : "PNG");
       if (mode === "story") {
-        await page.getByRole("combobox", { name: "Size", exact: true }).selectOption("story");
+        await choose(page, "Size", "IG Story 9:16");
         await page.getByRole("button", { name: "Done", exact: true }).click();
       }
       await page.getByRole("button", { name: "Create photo strip" }).click();
@@ -199,7 +211,7 @@ test("recovers from denied camera and corrupt input without losing the selected 
   await page.locator('input[type="file"][multiple]').setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("broken") });
   await expect(page.getByText(/Choose a valid JPG or PNG/)).toBeVisible();
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
-  await page.getByRole("combobox", { name: "Format", exact: true }).selectOption("image/jpeg");
+  await choose(page, "Format", "JPEG");
   await page.getByRole("checkbox", { name: "Smaller file" }).check();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   const download = page.waitForEvent("download");
@@ -210,7 +222,7 @@ test("recovers from denied camera and corrupt input without losing the selected 
   expect(bytes.readUInt16BE()).toBe(0xffd8);
   await page.getByRole("button", { name: "Start over" }).click();
   await expect(page.getByRole("button", { name: "Photo 1, empty" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveValue("instant-classic");
+  await expect(page.getByRole("combobox", { name: "Frame", exact: true })).toHaveAttribute("data-value", "instant-classic");
 });
 
 test("retries camera selection when devices lack facing-mode metadata", async ({ page, context }) => {
@@ -242,8 +254,8 @@ test("changing export options revokes old strips and Sepia preserves white margi
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
   await page.getByRole("button", { name: "Edit photo 1" }).click();
-  await page.getByRole("combobox", { name: "Crop" }).selectOption("contain");
-  await page.getByRole("combobox", { name: "Filter" }).selectOption("Sepia");
+  await choose(page, "Crop", "Fit photo");
+  await choose(page, "Filter", "Sepia");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const create = page.getByRole("button", { name: "Create photo strip" });
@@ -262,7 +274,7 @@ test("changing export options revokes old strips and Sepia preserves white margi
   }, pngUrl);
   expect(pixels).toEqual([[255, 255, 255, 255], [100, 89, 69, 255]]);
 
-  await page.getByRole("combobox", { name: "Format" }).selectOption("image/jpeg");
+  await choose(page, "Format", "JPEG");
   await expect(download).toHaveCount(0);
   expect(await page.evaluate((url) => fetch(url!).then(() => false, () => true), pngUrl)).toBe(true);
   await create.click();
@@ -344,7 +356,9 @@ test("demo QR resolves to the themed booth and an unknown slug gives a public pa
   await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
   await page.getByRole("link", { name: "Open demo booth" }).click();
   await expect(page.getByRole("heading", { name: "PoseStrip Demo Event" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Frame", exact: true }).locator("option")).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Frame", exact: true }).click();
+  await expect(page.getByRole("gridcell")).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("Share optional event statistics")).toHaveCount(0);
   await page.goto("/booth/?slug=missing");
   await expect(page.getByRole("heading", { name: "Event booth unavailable" })).toBeVisible();
@@ -415,13 +429,12 @@ test("switching frames keeps photos, including ones a smaller layout hides", asy
   await expect(page.getByText("1 photo added.")).toBeVisible();
   await page.locator('input[type="file"][multiple]').setInputFiles(photo);
   await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
-  const frame = page.getByRole("combobox", { name: "Frame", exact: true });
-  await frame.selectOption("instant-classic");
+  await chooseFrame(page, "Instant Classic");
   await expect(page.getByRole("button", { name: "Photo 1, filled" })).toBeVisible();
   await expect(page.getByText("1 more photo is kept.")).toBeVisible();
   await page.getByRole("button", { name: "Create photo strip" }).click();
   await expect(page.getByRole("link", { name: "Download photo strip" })).toBeVisible();
-  await frame.selectOption("cherry-pop");
+  await chooseFrame(page, "Cherry Pop");
   await expect(page.getByRole("link", { name: "Download photo strip" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Photo 2, filled" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Photo 3, empty" })).toBeVisible();
@@ -526,7 +539,7 @@ test("share hands the finished strip to the system share sheet", async ({ page }
 test("IG Story export is 9:16 with a selectable background", async ({ page }) => {
   await page.goto("/booth/?frame=instant-classic");
   await page.locator('input[type="file"][multiple]').setInputFiles(await syntheticPhoto(page));
-  await page.getByRole("combobox", { name: "Size" }).selectOption("story");
+  await choose(page, "Size", "IG Story 9:16");
   await expect(page.getByRole("img", { name: "Instagram Story preview" })).toBeVisible();
   await page.getByRole("button", { name: "Custom" }).click();
   await page.getByRole("button", { name: "Use color #111113" }).click();
@@ -548,7 +561,7 @@ test("IG Story accepts a custom color and a custom background image", async ({ p
   await page.goto("/booth/?frame=instant-classic");
   const photo = await syntheticPhoto(page);
   await page.locator('input[type="file"][multiple]').setInputFiles(photo);
-  await page.getByRole("combobox", { name: "Size" }).selectOption("story");
+  await choose(page, "Size", "IG Story 9:16");
   await page.getByRole("button", { name: "Custom" }).click();
   await page.getByLabel("Hex color").fill("#00ff00");
   const preview = page.getByRole("img", { name: "Instagram Story preview" });
@@ -618,4 +631,55 @@ test("the photo editor can be dragged and resized", async ({ page }) => {
   await drag(panel.getByRole("button", { name: "Resize editor" }), -160, 0);
   expect((await panel.boundingBox())!.width).toBeCloseTo(moved.width + 160, 0);
   expect((await preview.boundingBox())!.width).toBeGreaterThan(small + 100);
+});
+
+test("the frame list is searchable by keyboard and fills the screen on a phone", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (message) => { if (/Content Security Policy/i.test(message.text())) problems.push(message.text()); });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto("/booth/?frame=instant-classic");
+  const trigger = page.getByRole("combobox", { name: "Frame", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("dialog", { name: "Choose a frame" });
+  await expect(list).toBeInViewport();
+  await expect.poll(() => list.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 740 }); // after the zoom-in
+  const search = page.getByRole("combobox", { name: "Search frames" });
+  await expect(search).toBeFocused();
+  await search.fill("no such frame");
+  await expect(page.getByText("No frame matches that search.")).toBeVisible();
+  await search.fill("cherry");
+  await expect(page.getByRole("gridcell")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(trigger).toHaveAttribute("data-value", "cherry-pop");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  // Opens on the collection of the current frame, two cards to a row.
+  const collections = page.getByRole("group", { name: "Collections" });
+  await expect(collections.getByRole("button", { name: "Originals" })).toHaveAttribute("aria-pressed", "true");
+  const current = page.getByRole("gridcell", { name: /^Cherry Pop / });
+  await expect(current).toHaveAttribute("aria-selected", "true");
+  await expect(current).toBeInViewport();
+  await expect(current.getByText("3-cut")).toHaveCSS("position", "static"); // the check badge style stays on the badge
+  await expect(current).not.toHaveCSS("box-shadow", "none"); // the selected ring
+  await collections.getByRole("button", { name: "Movies" }).focus();
+  await page.keyboard.press("Enter");
+  const cards = page.getByRole("gridcell");
+  await expect(cards).toHaveCount(2);
+  const [left, right] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
+  expect(right!.y).toBe(left!.y);
+  expect(right!.x).toBeGreaterThan(left!.x);
+  // Arrow keys follow the grid.
+  await search.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(cards.nth(1)).toHaveAttribute("data-highlighted", "");
+  await page.keyboard.press("ArrowLeft");
+  await expect(cards.nth(0)).toHaveAttribute("data-highlighted", "");
+  await collections.getByRole("button", { name: "All" }).click();
+  await expect.poll(() => cards.count()).toBeGreaterThan(30);
+  await page.getByRole("button", { name: "Close frame list" }).click();
+  await expect(list).toBeHidden();
+  expect(problems).toEqual([]);
 });

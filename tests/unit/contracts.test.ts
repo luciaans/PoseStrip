@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { campaigns, campaignBySlug, campaignSchema, eventBoothEnabled } from "../../src/core/campaigns";
-import { boothFrames, catOverlayFrames, eventFrames, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex } from "../../src/core/frames";
+import { boothFrames, catOverlayFrames, eventFrames, frameCollections, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex } from "../../src/core/frames";
 import { defaultEdit, photoPlacement, readImageHeader } from "../../src/core/photo";
 import { telemetrySchema } from "../../supabase/functions/_shared/telemetry";
 
@@ -46,6 +46,8 @@ describe("frame and campaign contracts", () => {
   });
   it("registers the imported original and event frames with unique IDs and slot photo mapping", () => {
     expect(new Set(boothFrames.map((frame) => frame.id)).size).toBe(boothFrames.length);
+    // Every booth frame is in exactly one picker group.
+    expect(frameCollections.flatMap((group) => group.items.map((frame) => frame.id)).sort()).toEqual(boothFrames.map((frame) => frame.id).sort());
     for (const id of ["2027-midnight", "christmas"]) {
       expect(eventFrames.some((frame) => frame.id === id)).toBe(true);
     }

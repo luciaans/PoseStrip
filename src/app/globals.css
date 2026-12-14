@@ -383,15 +383,17 @@ body:has(.frames-page) .site-header { background: var(--background); }
 
 .consent-line a { color: var(--ring); text-decoration: underline; text-underline-offset: 3px; }
 .editor-row, .output-settings, .consent-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.editor-row label, .output-settings label, .frame-select { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 500; }
+.choice, .frame-select { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 500; }
 .check-label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: .84rem; cursor: pointer; }
 .range-label { display: grid; grid-template-columns: minmax(110px, 140px) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 36px; font-size: .8rem; }
 .editor .range-label, .editor .check-label { grid-column: 1 / -1; }
 .editor .editor-row { flex-direction: column; align-items: stretch; gap: 6px; }
-.editor .editor-row label { justify-content: space-between; }
+.editor .choice { justify-content: space-between; }
 .story-controls label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .story-controls .check-label { justify-content: flex-start; }
 @media (max-width: 690px) {
+  /* The frame list is a full screen sheet on phones. Base UI positions it with inline styles. */
+  div:has(> .frame-popup) { position: fixed !important; inset: 0 !important; transform: none !important; }
   .booth-actions > button:not([data-icon-only]) { flex: 1 1 0; min-height: 44px; }
 }
 }
