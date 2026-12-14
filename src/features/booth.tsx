@@ -408,7 +408,7 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
         <FramePicker frame={frame} available={available} disabled={busy}
           onChange={(next) => { setEditing(false); booth.fitFrame(framePhotoCount(next)); selectFrame(next); }} />
         <div className="strip-stage"><Reveal key={frame.id}><StripPreview frame={frame} photos={booth.session.photos} disabled={busy} onEdit={editPhoto} /></Reveal>
-          <Button variant="outline" size="sm" className="absolute right-2 bottom-2" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 data-icon="inline-start" aria-hidden /> Zoom</Button>
+          <Button variant="outline" size="icon" className="absolute right-2.5 bottom-2.5 size-8 rounded-md bg-background/75 shadow-xs backdrop-blur-sm hover:bg-background/95" title="Zoom" aria-label="Zoom: view strip full screen" onClick={() => setFullscreen(true)}><Maximize2 className="size-3.5!" aria-hidden /></Button>
         </div>
         {completed > 0 && <p className="status-message">Tap a photo to edit it.</p>}
         {booth.hidden > 0 && <p className="status-message">{booth.hidden} more {booth.hidden === 1 ? "photo is" : "photos are"} kept. Pick a frame with more slots to see {booth.hidden === 1 ? "it" : "them"}.</p>}
@@ -418,11 +418,11 @@ function Booth({ frame, available, selectFrame, campaign }: { frame: Frame; avai
             setVertical(size === "story");
             setDesigning(size === "story");
           }} />
-          {vertical && <Button variant="outline" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</Button>}
           <Choice<ExportType> label="Format" value={format} items={{ "image/png": "PNG", "image/jpeg": "JPEG" }} disabled={phase === "exporting"} change={(next) => {
             booth.discardOutput();
             setFormat(next);
           }} />
+          {vertical && <Button variant="outline" disabled={phase === "exporting"} onClick={() => setDesigning(true)}>Edit Story design</Button>}
           <label className="check-label"><Checkbox checked={smaller} disabled={phase === "exporting"} onCheckedChange={(checked) => {
             booth.discardOutput();
             setSmaller(checked);

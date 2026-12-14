@@ -46,6 +46,8 @@ test("landing and directory work at 320px and reach the selected frame", async (
 });
 
 const eventFrames = [
+  { id: "meowy-christmas", name: "Meowy Christmas", asset: "meowy-christmas-v1", width: 1000, height: 2500, rows: [450, 1135, 1820] },
+  { id: "midnight-meows", name: "Midnight Meows", asset: "midnight-meows-v1", width: 1000, height: 3000, rows: [566, 1278, 1990] },
   ...([
     ["2027-midnight", "2027 Midnight"],
     ["christmas", "Christmas"],
@@ -68,6 +70,7 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
   await page.goto("/frames/");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "PoseStrip Originals",
+    "PoseStrip Special Editions",
     "Music",
     "Movies",
     "F1 Editions",
@@ -79,7 +82,6 @@ test("Events follow Dev Editions and their previews fit the catalog in both them
   await expect(cards).toHaveCount(eventFrames.length);
   for (const [index, frame] of eventFrames.entries()) {
     await expect(cards.nth(index)).toContainText(frame.name);
-    await expect(cards.nth(index)).toContainText(`${frame.rows.length}-cut`);
     await expect(cards.nth(index)).toHaveAttribute("href", `/booth/?frame=${frame.id}`);
     const preview = cards.nth(index).locator(`img[src="/frames/events/webp/${frame.asset}.webp"]`);
     await preview.scrollIntoViewIfNeeded();

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import f1Layout from "./f1-layout.json";
 
 const dimension = z.number().int().min(160).max(3600);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -36,7 +35,7 @@ export const frameSchema = z.object({
   stickers: z.array(stickerSchema).max(6).optional(),
   overlay: z.object({
     src: frameAsset,
-    preview: z.string().regex(/^\/frames\/(?:events|originals|music|cats|movies)\/webp\/[a-z0-9-]+-v[1-9]\d*\.webp$/),
+    preview: z.string().regex(/^\/frames\/(?:events|originals|music|cats|movies|f1)\/webp\/[a-z0-9-]+-v[1-9]\d*\.webp$/),
   }).strict().optional(),
 }).strict().superRefine(({ canvas, slots, layout }, ctx) => {
   const counts = { "4-cut": 4, "3-cut": 3, "2×2": 4, Polaroid: 1 };
@@ -99,74 +98,72 @@ function makeFrame(id: string, name: string, layout: Frame["layout"], paper: str
   return frameSchema.parse({ schemaVersion: 1, id, name, layout, ...layouts[layout], paper, ink, accent, treatment });
 }
 
-// Every F1 Edition shares one layout, which `pnpm f1:new` also reads to cut its stickers.
-type F1StickerRole = keyof typeof f1Layout.stickers;
-type F1StickerOverrides = Partial<Record<F1StickerRole, Partial<{ x: number; y: number; w: number; h: number; rotate: number }>>>;
+const f1Canvas = { width: 1000, height: 2500 };
+const f1RedBullSlots = pxSlots(f1Canvas, [
+  { x: 50, y: 260, width: 900, height: 600 },
+  { x: 50, y: 902, width: 900, height: 600 },
+  { x: 50, y: 1544, width: 900, height: 600 },
+]);
+const f1MercedesSlots = pxSlots(f1Canvas, [
+  { x: 154, y: 221, width: 784, height: 543 },
+  { x: 64, y: 824, width: 874, height: 648 },
+  { x: 154, y: 1532, width: 784, height: 549 },
+]);
+const f1FerrariSlots = pxSlots(f1Canvas, [
+  { x: 67, y: 246, width: 866, height: 590 },
+  { x: 67, y: 881, width: 866, height: 590 },
+  { x: 67, y: 1516, width: 866, height: 590 },
+]);
+const f1MclarenSlots = pxSlots(f1Canvas, [
+  { x: 51, y: 280, width: 815, height: 576 },
+  { x: 134, y: 901, width: 815, height: 576 },
+  { x: 51, y: 1522, width: 815, height: 576 },
+]);
+const f1RusstappenSlots = pxSlots(f1Canvas, [
+  { x: 79, y: 219, width: 842, height: 561 },
+  { x: 79, y: 835, width: 842, height: 561 },
+  { x: 79, y: 1451, width: 842, height: 561 },
+]);
+const f1LandoOscarSlots = pxSlots(f1Canvas, [
+  { x: 74, y: 230, width: 815, height: 566 },
+  { x: 113, y: 895, width: 815, height: 566 },
+  { x: 74, y: 1560, width: 815, height: 566 },
+]);
 
-function makeF1Frame({ id, name, paper, ink = "#ffffff", accent, treatment = "checker", logo, stickerOverrides }: {
-  id: string; name: string; paper: string; ink?: string; accent: string; treatment?: Frame["treatment"];
-  logo?: { w: number; h: number }; // a name logo keeps the size it was set to
-  stickerOverrides?: F1StickerOverrides;
-}) {
+function makeF1OverlayFrame(
+  id: string,
+  name: string,
+  slots: Slot[],
+  paper: string,
+  ink: string,
+  accent: string,
+) {
   return frameSchema.parse({
-    schemaVersion: 1, id, name, layout: "3-cut", canvas: f1Layout.canvas,
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper, ink, accent, treatment,
-    stickers: Object.entries(f1Layout.stickers).map(([role, box]) => ({
-      src: `/frames/${id}/${role}-v1.png`, ...box, ...stickerOverrides?.[role as F1StickerRole], ...(role === "logo" && logo),
-    })),
+    schemaVersion: 1,
+    id,
+    name,
+    layout: "3-cut",
+    canvas: f1Canvas,
+    slots,
+    paper,
+    ink,
+    accent,
+    treatment: "checker",
+    overlay: { src: `/frames/f1/${id}-v1.png`, preview: `/frames/f1/webp/${id}-v1.webp` },
   });
 }
-const f1Editions = [
-  makeF1Frame({ id: "super-max", name: "Maxie #03", paper: "#121f45", ink: "#ffffff", accent: "#e10600", treatment: "checker", stickerOverrides: { extra: { x: 0.018, y: 0.235, w: 0.28, h: 0.14 } } }),
-  makeF1Frame({ id: "russell-63", name: "Russell #63", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "leclerc-16", name: "Leclerc #16", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { helmet: { x: 0.622, y: 0.48, w: 0.426, h: 0.17 } } }),
-  makeF1Frame({ id: "hamilton-44", name: "Hamilton #44", paper: "#c9141d", ink: "#ffffff", accent: "#fff200", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "piastri-81", name: "Piastri #81", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.36, h: 0.105 } }),
-  makeF1Frame({ id: "lando-04", name: "Lando #04", paper: "#ff8000", ink: "#141416", accent: "#0090d0", treatment: "checker", logo: { w: 0.38, h: 0.11 } }),
-  makeF1Frame({ id: "kimi-12", name: "Kimi #12", paper: "#6ce7d3", ink: "#092b28", accent: "#007a73", treatment: "checker", logo: { w: 0.36, h: 0.105 }, stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
-  makeF1Frame({ id: "hadjar-06", name: "Hadjar #06", paper: "#121f45", accent: "#d4f21f", stickerOverrides: { victory: { x: 0.482, y: 0.804, w: 0.55, h: 0.187 } } }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "russappen-duo",
-    name: "Russtappen",
-    layout: "3-cut",
-    canvas: f1Layout.canvas,
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#c0d8d4",
-    ink: "#102b43",
-    accent: "#00b9ae",
-    treatment: "plain",
-    stickers: [
-      { src: "/frames/russappen-duo/logo-v1.png", x: 0.025, y: 0.012, w: 0.32, h: 0.1 },
-      { src: "/frames/russappen-duo/polaroids-v1.png", x: 0.62, y: 0.008, w: 0.36, h: 0.16 },
-      { src: "/frames/russappen-duo/helmets-v1.png", x: 0.01, y: 0.245, w: 0.34, h: 0.14 },
-      { src: "/frames/russappen-duo/cars-v1.png", x: 0.65, y: 0.475, w: 0.34, h: 0.16 },
-      { src: "/frames/russappen-duo/celebration-v1.png", x: 0.02, y: 0.72, w: 0.32, h: 0.15 },
-      { src: "/frames/russappen-duo/drivers-v1.png", x: 0.4, y: 0.8, w: 0.59, h: 0.23 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "lando-oscar-duo",
-    name: "Lando & Oscar",
-    layout: "3-cut",
-    canvas: f1Layout.canvas,
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#f2c89f",
-    ink: "#18212a",
-    accent: "#b5d900",
-    treatment: "plain",
-    stickers: [
-      { src: "/frames/lando-oscar-duo/logo-v1.png", x: 0.02, y: 0.008, w: 0.34, h: 0.1 },
-      { src: "/frames/lando-oscar-duo/polaroids-v1.png", x: 0.69, y: 0.005, w: 0.3, h: 0.17 },
-      { src: "/frames/lando-oscar-duo/helmets-v1.png", x: 0.025, y: 0.25, w: 0.33, h: 0.14 },
-      { src: "/frames/lando-oscar-duo/moment-v1.png", x: 0.75, y: 0.52, w: 0.24, h: 0.2 },
-      { src: "/frames/lando-oscar-duo/ducks-v1.png", x: 0.015, y: 0.75, w: 0.3, h: 0.14 },
-      { src: "/frames/lando-oscar-duo/drivers-v1.png", x: 0.46, y: 0.798, w: 0.53, h: 0.21 },
-    ],
-  }),
-  // f1:new inserts new editions above this line
+
+export const f1Editions = [
+  makeF1OverlayFrame("super-max", "Maxie #03", f1RedBullSlots, "#0649ca", "#ffffff", "#ea1d2d"),
+  makeF1OverlayFrame("hadjar-06", "Hadjar #06", f1RedBullSlots, "#0649ca", "#ffffff", "#ea1d2d"),
+  makeF1OverlayFrame("leclerc-16", "Leclerc #16", f1FerrariSlots, "#ce0619", "#fff7e7", "#f9d054"),
+  makeF1OverlayFrame("hamilton-44", "Hamilton #44", f1FerrariSlots, "#ce0619", "#fff7e7", "#f9d054"),
+  makeF1OverlayFrame("piastri-81", "Piastri #81", f1MclarenSlots, "#ff8000", "#18191b", "#00c8be"),
+  makeF1OverlayFrame("lando-04", "Lando #04", f1MclarenSlots, "#ff8000", "#18191b", "#00c8be"),
+  makeF1OverlayFrame("kimi-12", "Kimi #12", f1MercedesSlots, "#dae1e2", "#0a1114", "#00cfb5"),
+  makeF1OverlayFrame("russell-63", "Russell #63", f1MercedesSlots, "#dae1e2", "#0a1114", "#00cfb5"),
+  makeF1OverlayFrame("russappen-duo", "Russtappen", f1RusstappenSlots, "#deedfc", "#203864", "#b62d49"),
+  makeF1OverlayFrame("lando-oscar-duo", "Lando & Oscar", f1LandoOscarSlots, "#fff1d8", "#35231e", "#c43f18"),
 ];
 
 const noteCanvas = { width: 1000, height: 2500 };
@@ -202,9 +199,37 @@ function makeOriginalOverlay(
   });
 }
 
-export const frames = [
+export const specialFrames = [
+  makeOriginalOverlay(
+    "the-good-times",
+    "The Good Times",
+    "3-cut",
+    { width: 1000, height: 3000 },
+    pxSlots({ width: 1000, height: 3000 }, [
+      { x: 54, y: 500, width: 892, height: 630 },
+      { x: 54, y: 1260, width: 892, height: 630 },
+      { x: 54, y: 1930, width: 892, height: 630 },
+    ]),
+    "#ffffff",
+    "#151515",
+    "#151515",
+  ),
+  makeOriginalOverlay(
+    "posestrip-airways",
+    "PoseStrip Airways",
+    "3-cut",
+    { width: 1000, height: 3000 },
+    pxSlots({ width: 1000, height: 3000 }, [
+      { x: 162, y: 56, width: 792, height: 722 },
+      { x: 162, y: 830, width: 792, height: 722 },
+      { x: 162, y: 1604, width: 792, height: 722 },
+    ]),
+    "#edf6fc",
+    "#101e31",
+    "#11253d",
+  ),
   makeOriginalOverlay("dear-you-v2", "Dear You", "3-cut", noteCanvas, noteSlots, "#f4e6e5", "#4a2530", "#c9384f"),
-  makeOriginalOverlay("midnight-bow-v2", "Midnight Ribbon", "3-cut", noteCanvas, noteSlots, "#211f25", "#f4efe6", "#c5a572"),
+  makeOriginalOverlay("midnight-bow-v2", "Midnight Bow", "3-cut", noteCanvas, noteSlots, "#211f25", "#f4efe6", "#c5a572"),
   makeOriginalOverlay("sunday-archive", "Sunday Archive", "3-cut", noteCanvas, noteSlots, "#d5c7af", "#31251e", "#8c6d46"),
   makeOriginalOverlay(
     "velvet-stars",
@@ -233,7 +258,7 @@ export const frames = [
   ),
   makeOriginalOverlay(
     "midnight-bow",
-    "Midnight Bow",
+    "Midnight Ribbon",
     "4-cut",
     { width: 1440, height: 2160 },
     pxSlots({ width: 1440, height: 2160 }, [
@@ -250,95 +275,17 @@ export const frames = [
     "#f4efe6",
     "#d4a5b5",
   ),
+];
+
+export const frames = [
   makeFrame("after-hours", "After Hours", "4-cut", "#242027", "#fff3e3", "#ff784a", "stars"),
   makeFrame("paper-trail", "Paper Trail", "4-cut", "#fff4e3", "#31251e", "#d85037", "plain"),
   makeFrame("cherry-pop", "Cherry Pop", "3-cut", "#f4aab6", "#581d32", "#9b2744", "stars"),
   makeFrame("blue-note", "Blue Note", "3-cut", "#3563a2", "#ffffff", "#a9d4ef", "dots"),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "meow-bouquet",
-    name: "Meow Bouquet",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#f8ecee",
-    ink: "#4a2530",
-    accent: "#c9384f",
-    treatment: "stars",
-    stickers: [
-      { src: "/frames/cat-roses/cat-glasses-v1.png", x: 0.02, y: 0.01, w: 0.23, h: 0.105, rotate: -7 },
-      { src: "/frames/cat-roses/cat-hug-v1.png", x: 0.74, y: 0.015, w: 0.24, h: 0.11, rotate: 5 },
-      { src: "/frames/cat-roses/cat-heart-v1.png", x: 0.015, y: 0.255, w: 0.21, h: 0.14, rotate: 5 },
-      { src: "/frames/cat-roses/cat-rose-v1.png", x: 0.74, y: 0.515, w: 0.24, h: 0.135, rotate: -6 },
-      { src: "/frames/cat-roses/cat-strawberry-v1.png", x: 0.02, y: 0.745, w: 0.21, h: 0.125, rotate: -5 },
-      { src: "/frames/cat-roses/cat-bouquet-v1.png", x: 0.55, y: 0.815, w: 0.41, h: 0.175, rotate: 3 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "cat-club",
-    name: "Cat Club",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#dde5ed",
-    ink: "#1b2430",
-    accent: "#2f5d8c",
-    treatment: "dots",
-    stickers: [
-      { src: "/frames/cat-club/cat-shades-v1.png", x: 0.03, y: 0.015, w: 0.24, h: 0.105, rotate: -3 },
-      { src: "/frames/cat-club/cat-banana-v1.png", x: 0.7, y: 0.015, w: 0.27, h: 0.14, rotate: 3 },
-      { src: "/frames/cat-club/cat-polite-v1.png", x: 0.03, y: 0.265, w: 0.22, h: 0.13, rotate: 3 },
-      { src: "/frames/cat-club/cat-thumbsup-v1.png", x: 0.72, y: 0.515, w: 0.24, h: 0.135, rotate: -3 },
-      { src: "/frames/cat-club/cat-knife-v1.png", x: 0.03, y: 0.755, w: 0.22, h: 0.115, rotate: -2 },
-      { src: "/frames/cat-club/cat-tuxedo-v1.png", x: 0.62, y: 0.805, w: 0.32, h: 0.165, rotate: 1 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "evil-larry",
-    name: "Evil Larry",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#201b24",
-    ink: "#f4efe6",
-    accent: "#d34a55",
-    treatment: "plain",
-    stickers: [
-      { src: "/frames/evil-larry/larry6-v1.png", x: 0.015, y: 0.008, w: 0.25, h: 0.12, rotate: -4 },
-      { src: "/frames/evil-larry/larry5-v1.png", x: 0.74, y: 0.008, w: 0.24, h: 0.16, rotate: 5 },
-      { src: "/frames/evil-larry/larry4-v1.png", x: 0.015, y: 0.255, w: 0.22, h: 0.15, rotate: -4 },
-      { src: "/frames/evil-larry/larry3-v1.png", x: 0.75, y: 0.49, w: 0.23, h: 0.14, rotate: 5 },
-      { src: "/frames/evil-larry/larry2-v1.png", x: 0.0, y: 0.69, w: 0.32, h: 0.218, rotate: -4 },
-      { src: "/frames/evil-larry/larry1-v1.png", x: 0.625, y: 0.811, w: 0.37, h: 0.207, rotate: 2 },
-    ],
-  }),
-  frameSchema.parse({
-    schemaVersion: 1,
-    id: "cat-loaf",
-    name: "Bread Cat",
-    layout: "3-cut",
-    canvas: { width: 1000, height: 2500 },
-    slots: [0.045, 0.32, 0.595].map((y) => ({ x: 0.085, y, w: 0.83, h: 0.255 })),
-    paper: "#f5e8d0",
-    ink: "#4a2e1b",
-    accent: "#c47a3a",
-    treatment: "dots",
-    stickers: [
-      { src: "/frames/cat-loaf/loaf-blep-v1.png", x: 0.015, y: 0.01, w: 0.25, h: 0.105, rotate: -6 },
-      { src: "/frames/cat-loaf/loaf-ears-v1.png", x: 0.72, y: 0.008, w: 0.26, h: 0.11, rotate: 5 },
-      { src: "/frames/cat-loaf/loaf-void-v1.png", x: 0.01, y: 0.255, w: 0.24, h: 0.115, rotate: 5 },
-      { src: "/frames/cat-loaf/loaf-ginger-v1.png", x: 0.73, y: 0.515, w: 0.25, h: 0.115, rotate: -5 },
-      { src: "/frames/cat-loaf/loaf-tux-v1.png", x: 0.015, y: 0.74, w: 0.24, h: 0.115, rotate: -6 },
-      { src: "/frames/cat-loaf/loaf-white-v1.png", x: 0.6, y: 0.835, w: 0.35, h: 0.15, rotate: 3 },
-    ],
-  }),
   makeFrame("sunday-grid", "Sunday Grid", "2×2", "#f4dc88", "#3a2822", "#9a502d", "checker"),
   makeFrame("match-point", "Match Point", "2×2", "#cbdca5", "#233723", "#517455", "dots"),
   makeFrame("instant-classic", "Instant Classic", "Polaroid", "#fbf0df", "#372624", "#c54732", "plain"),
   makeFrame("night-market", "Night Market", "Polaroid", "#7d3040", "#fff5df", "#f4ae82", "checker"),
-  ...f1Editions,
 ];
 
 const eventCanvas = { width: 1080, height: 2700 };
@@ -366,6 +313,32 @@ function makeEventFrame(
 }
 
 export const eventFrames = [
+  makeEventFrame(
+    "meowy-christmas",
+    "Meowy Christmas",
+    "#fff6e4",
+    "#154637",
+    "#b69251",
+    { width: 1000, height: 2500 },
+    pxSlots({ width: 1000, height: 2500 }, [
+      { x: 67, y: 140, width: 866, height: 620 },
+      { x: 67, y: 825, width: 866, height: 620 },
+      { x: 67, y: 1510, width: 866, height: 620 },
+    ]),
+  ),
+  makeEventFrame(
+    "midnight-meows",
+    "Midnight Meows",
+    "#291539",
+    "#fff0ce",
+    "#ecc479",
+    { width: 1000, height: 3000 },
+    pxSlots({ width: 1000, height: 3000 }, [
+      { x: 62, y: 244, width: 876, height: 644 },
+      { x: 62, y: 956, width: 876, height: 644 },
+      { x: 62, y: 1668, width: 876, height: 644 },
+    ]),
+  ),
   makeEventFrame("2027-midnight", "2027 Midnight", "#b0444d", "#fff7e8", "#f3bc93", noteCanvas, noteSlots),
   makeEventFrame("christmas", "Christmas", "#21463d", "#fff7e8", "#d94f4f", noteCanvas, noteSlots),
   makeEventFrame("wrapped-with-love", "Wrapped with Love", "#f9dfdc", "#9b2231", "#c52f43"),
@@ -419,18 +392,37 @@ const catSlots = pxSlots(catCanvas, [
   { x: 74, y: 1510, width: 852, height: 633 },
 ]);
 
-function makeCatOverlayFrame(id: string, name: string, paper: string, ink: string, accent: string) {
+const catClassicSlots = pxSlots(catCanvas, [
+  { x: 85, y: 113, width: 830, height: 638 },
+  { x: 85, y: 800, width: 830, height: 638 },
+  { x: 85, y: 1488, width: 830, height: 638 },
+]);
+const catLarrySlots = pxSlots(catCanvas, [
+  { x: 74, y: 136, width: 852, height: 632 },
+  { x: 74, y: 824, width: 852, height: 632 },
+  { x: 74, y: 1512, width: 852, height: 632 },
+]);
+
+function makeCatOverlayFrame(
+  id: string,
+  name: string,
+  paper: string,
+  ink: string,
+  accent: string,
+  slots: Slot[] = catSlots,
+  treatment: Frame["treatment"] = "dots",
+) {
   return frameSchema.parse({
     schemaVersion: 1,
     id,
     name,
     layout: "3-cut",
     canvas: catCanvas,
-    slots: catSlots,
+    slots,
     paper,
     ink,
     accent,
-    treatment: "dots",
+    treatment,
     overlay: { src: `/frames/cats/${id}-v1.png`, preview: `/frames/cats/webp/${id}-v1.webp` },
   });
 }
@@ -440,6 +432,10 @@ export const catOverlayFrames = [
   makeCatOverlayFrame("snack-club", "Snack Club", "#fff9e8", "#4a2e1b", "#c47a3a"),
   makeCatOverlayFrame("neko-town", "Neko Town", "#193047", "#f4efe6", "#a9d4ef"),
   makeCatOverlayFrame("cat-pop", "Cat Pop", "#ffda44", "#1b2430", "#d85037"),
+  makeCatOverlayFrame("meow-bouquet", "Meow Bouquet", "#f9d8df", "#85203a", "#bd2647", catClassicSlots, "stars"),
+  makeCatOverlayFrame("cat-club", "Cat Club", "#203c95", "#fff5d9", "#ffe05a", catClassicSlots, "dots"),
+  makeCatOverlayFrame("evil-larry", "Evil Larry", "#37234b", "#fff9e8", "#e2ec62", catLarrySlots, "plain"),
+  makeCatOverlayFrame("cat-loaf", "Bread Cat", "#ffdf92", "#6a331d", "#b75b23", catClassicSlots, "dots"),
 ];
 
 const movieCanvas = { width: 1000, height: 2500 };
@@ -494,15 +490,16 @@ export const movieFrames = [
   ),
 ];
 
-export const boothFrames = [...frames, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...eventFrames];
+export const boothFrames = [...frames, ...specialFrames, ...f1Editions, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...eventFrames];
 
-// Picker groups, in the order of the /frames/ page. Every sticker frame that is not F1 is a cat one.
+// Picker groups, in the order of the /frames/ page.
 export const frameCollections = [
-  { value: "PoseStrip Originals", short: "Originals", items: frames.filter((frame) => !frame.stickers?.length) },
+  { value: "PoseStrip Originals", short: "Originals", items: frames },
+  { value: "PoseStrip Special Editions", short: "Special", items: specialFrames },
   { value: "Music", short: "Music", items: musicFrames },
   { value: "Movies", short: "Movies", items: movieFrames },
   { value: "F1 Editions", short: "F1", items: f1Editions },
-  { value: "Cat Editions", short: "Cats", items: [...catOverlayFrames, ...frames.filter((frame) => frame.stickers?.length && !f1Editions.includes(frame))] },
+  { value: "Cat Editions", short: "Cats", items: catOverlayFrames },
   { value: "Christmas & New Year", short: "Christmas & New Year", items: eventFrames },
 ];
 

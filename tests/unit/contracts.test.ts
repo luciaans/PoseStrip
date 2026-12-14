@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { campaigns, campaignBySlug, campaignSchema, eventBoothEnabled } from "../../src/core/campaigns";
-import { boothFrames, catOverlayFrames, eventFrames, frameCollections, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex } from "../../src/core/frames";
+import { boothFrames, catOverlayFrames, eventFrames, f1Editions, frameCollections, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex, specialFrames } from "../../src/core/frames";
 import { defaultEdit, photoPlacement, readImageHeader } from "../../src/core/photo";
 import { telemetrySchema } from "../../supabase/functions/_shared/telemetry";
 
@@ -48,15 +48,15 @@ describe("frame and campaign contracts", () => {
     expect(new Set(boothFrames.map((frame) => frame.id)).size).toBe(boothFrames.length);
     // Every booth frame is in exactly one picker group.
     expect(frameCollections.flatMap((group) => group.items.map((frame) => frame.id)).sort()).toEqual(boothFrames.map((frame) => frame.id).sort());
-    for (const id of ["2027-midnight", "christmas"]) {
+    for (const id of ["meowy-christmas", "midnight-meows", "2027-midnight", "christmas"]) {
       expect(eventFrames.some((frame) => frame.id === id)).toBe(true);
     }
-    for (const id of ["dear-you-v2", "midnight-bow-v2", "sunday-archive", "velvet-stars", "instant-three", "midnight-bow"]) {
-      const found = frames.find((frame) => frame.id === id);
+    for (const id of ["the-good-times", "posestrip-airways", "dear-you-v2", "midnight-bow-v2", "sunday-archive", "velvet-stars", "instant-three", "midnight-bow"]) {
+      const found = specialFrames.find((frame) => frame.id === id);
       expect(found).toBeDefined();
       expect(found?.stickers).toBeUndefined();
     }
-    const bow = frames.find((frame) => frame.id === "midnight-bow")!;
+    const bow = specialFrames.find((frame) => frame.id === "midnight-bow")!;
     expect(bow.slots.length).toBe(8);
     expect(framePhotoCount(bow)).toBe(4);
     expect(slotPhotoIndex(bow, 4)).toBe(3);
@@ -73,8 +73,22 @@ describe("frame and campaign contracts", () => {
     ]) {
       expect(musicFrames.some((frame) => frame.id === id)).toBe(true);
     }
-    for (const id of ["velvet-paws", "snack-club", "neko-town", "cat-pop"]) {
+    for (const id of ["velvet-paws", "snack-club", "neko-town", "cat-pop", "meow-bouquet", "cat-club", "evil-larry", "cat-loaf"]) {
       expect(catOverlayFrames.some((frame) => frame.id === id)).toBe(true);
+    }
+    for (const id of [
+      "super-max",
+      "hadjar-06",
+      "russell-63",
+      "kimi-12",
+      "leclerc-16",
+      "hamilton-44",
+      "lando-04",
+      "piastri-81",
+      "russappen-duo",
+      "lando-oscar-duo",
+    ]) {
+      expect(f1Editions.some((frame) => frame.id === id)).toBe(true);
     }
     for (const id of ["dune", "doctor-doom-dark"]) {
       expect(movieFrames.some((frame) => frame.id === id)).toBe(true);

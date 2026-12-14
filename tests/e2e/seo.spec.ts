@@ -9,9 +9,9 @@ test("static export includes canonical, verification, crawler and share metadata
   await page.goto("/frames/");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${origin}/frames/`);
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", `${origin}/frames/`);
-  const sticker = page.locator('img[src^="/frames/sticker-previews/"]').first();
-  await sticker.scrollIntoViewIfNeeded();
-  await expect.poll(() => sticker.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const preview = page.locator('img.sample-sticker[src$=".webp"]').first();
+  await preview.scrollIntoViewIfNeeded();
+  await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('img.sample-sticker[src$=".png"]')).toHaveCount(0);
   await page.goto("/booth/?frame=wrapped-with-love");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${origin}/booth/`);
