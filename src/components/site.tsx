@@ -64,6 +64,7 @@ export function SampleFrame({ frame, offset = 0, eager = false }: { frame: Frame
   const sizes = {
     "4-cut": "(max-width: 690px) 100px, 170px",
     "3-cut": "(max-width: 690px) 100px, 170px",
+    "2-cut": "(max-width: 690px) 120px, 200px",
     "2×2": "(max-width: 690px) 180px, 260px",
     Polaroid: "(max-width: 690px) 300px, 450px",
   }[frame.layout];
