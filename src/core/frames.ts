@@ -25,7 +25,7 @@ export const frameSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1).max(40),
-  layout: z.enum(["4-cut", "3-cut", "2×2", "Polaroid"]),
+  layout: z.enum(["4-cut", "3-cut", "2-cut", "2×2", "Polaroid"]),
   canvas: z.object({ width: dimension, height: dimension }).strict(),
   slots: z.array(slotSchema).min(1).max(8),
   paper: color,
@@ -38,7 +38,7 @@ export const frameSchema = z.object({
     preview: z.string().regex(/^\/frames\/(?:events|originals|music|cats|movies|f1)\/webp\/[a-z0-9-]+-v[1-9]\d*\.webp$/),
   }).strict().optional(),
 }).strict().superRefine(({ canvas, slots, layout }, ctx) => {
-  const counts = { "4-cut": 4, "3-cut": 3, "2×2": 4, Polaroid: 1 };
+  const counts = { "4-cut": 4, "3-cut": 3, "2-cut": 2, "2×2": 4, Polaroid: 1 };
   if (canvas.width * canvas.height > 4_320_000) ctx.addIssue({ code: "custom", message: "Canvas exceeds the pixel budget" });
   const hasPhotoMap = slots.some((slot) => slot.photo !== undefined);
   if (hasPhotoMap) {
@@ -90,6 +90,7 @@ export const frameTreatmentSymbols = { plain: "—", stars: "✦", dots: "●", 
 const layouts = {
   "4-cut": { canvas: { width: 1000, height: 3000 }, slots: [.045, .274, .503, .732].map((y) => ({ x: .075, y, w: .85, h: .21 })) },
   "3-cut": { canvas: { width: 1000, height: 2500 }, slots: [.055, .349, .643].map((y) => ({ x: .075, y, w: .85, h: .267 })) },
+  "2-cut": { canvas: { width: 1000, height: 2500 }, slots: [.08, .54].map((y) => ({ x: .075, y, w: .85, h: .34 })) },
   "2×2": { canvas: { width: 1600, height: 1600 }, slots: [.06, .486].flatMap((y) => [.06, .51].map((x) => ({ x, y, w: .43, h: .4 }))) },
   Polaroid: { canvas: { width: 1400, height: 1650 }, slots: [{ x: .065, y: .055, w: .87, h: .81 }] },
 } satisfies Record<Frame["layout"], { canvas: Frame["canvas"]; slots: Slot[] }>;
@@ -224,12 +225,12 @@ export const specialFrames = [
       { x: 162, y: 830, width: 792, height: 722 },
       { x: 162, y: 1604, width: 792, height: 722 },
     ]),
-    "#edf6fc",
+    "#4a78a8",
     "#101e31",
     "#11253d",
   ),
   makeOriginalOverlay("dear-you-v2", "Dear You", "3-cut", noteCanvas, noteSlots, "#f4e6e5", "#4a2530", "#c9384f"),
-  makeOriginalOverlay("midnight-bow-v2", "Midnight Bow", "3-cut", noteCanvas, noteSlots, "#211f25", "#f4efe6", "#c5a572"),
+  makeOriginalOverlay("midnight-bow-v2", "Midnight Bow", "3-cut", noteCanvas, noteSlots, "#7a2238", "#f4efe6", "#c5a572"),
   makeOriginalOverlay("sunday-archive", "Sunday Archive", "3-cut", noteCanvas, noteSlots, "#d5c7af", "#31251e", "#8c6d46"),
   makeOriginalOverlay(
     "velvet-stars",
@@ -428,8 +429,8 @@ function makeCatOverlayFrame(
 }
 
 export const catOverlayFrames = [
-  makeCatOverlayFrame("velvet-paws", "Velvet Paws", "#010101", "#f4efe6", "#e6c37a"),
-  makeCatOverlayFrame("snack-club", "Snack Club", "#fff9e8", "#4a2e1b", "#c47a3a"),
+  makeCatOverlayFrame("velvet-paws", "Velvet Paws", "#6e1824", "#f4efe6", "#e6c37a"),
+  makeCatOverlayFrame("snack-club", "Snack Club", "#d9a46c", "#4a2e1b", "#c47a3a"),
   makeCatOverlayFrame("neko-town", "Neko Town", "#193047", "#f4efe6", "#a9d4ef"),
   makeCatOverlayFrame("cat-pop", "Cat Pop", "#ffda44", "#1b2430", "#d85037"),
   makeCatOverlayFrame("meow-bouquet", "Meow Bouquet", "#f9d8df", "#85203a", "#bd2647", catClassicSlots, "stars"),
@@ -447,13 +448,15 @@ function makeMovieFrame(
   paper: string,
   ink: string,
   accent: string,
+  layout: Frame["layout"] = "3-cut",
+  canvas: { width: number; height: number } = movieCanvas,
 ) {
   return frameSchema.parse({
     schemaVersion: 1,
     id,
     name,
-    layout: "3-cut",
-    canvas: movieCanvas,
+    layout,
+    canvas,
     slots,
     paper,
     ink,
@@ -472,7 +475,7 @@ export const movieFrames = [
       { x: 76, y: 827, width: 848, height: 622 },
       { x: 76, y: 1514, width: 848, height: 622 },
     ]),
-    "#1d1c1c",
+    "#9c5326",
     "#f4efe6",
     "#d4a464",
   ),
@@ -484,13 +487,101 @@ export const movieFrames = [
       { x: 74, y: 821, width: 852, height: 633 },
       { x: 74, y: 1510, width: 852, height: 633 },
     ]),
-    "#141713",
+    "#2e5c34",
     "#f4efe6",
     "#4d8b55",
   ),
 ];
 
-export const boothFrames = [...frames, ...specialFrames, ...f1Editions, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...eventFrames];
+export const duneBundleFrames = [
+  makeMovieFrame(
+    "dune-part-three-sundown",
+    "Sundown",
+    pxSlots({ width: 1000, height: 2860 }, [
+      { x: 58, y: 99, width: 884, height: 597 },
+      { x: 58, y: 750, width: 884, height: 597 },
+      { x: 58, y: 1401, width: 884, height: 597 },
+    ]),
+    "#b86b2d",
+    "#f4efe6",
+    "#d4a464",
+    "3-cut",
+    { width: 1000, height: 2860 },
+  ),
+  makeMovieFrame(
+    "dune-part-three-mirage",
+    "Mirage",
+    pxSlots({ width: 1200, height: 1800 }, [
+      { x: 56, y: 110, width: 1088, height: 680 },
+      { x: 56, y: 830, width: 530, height: 433 },
+      { x: 614, y: 830, width: 530, height: 433 },
+    ]),
+    "#d4a259",
+    "#3b231e",
+    "#c97a3a",
+    "3-cut",
+    { width: 1200, height: 1800 },
+  ),
+  makeMovieFrame(
+    "dune-part-three-throne",
+    "Throne",
+    pxSlots(movieCanvas, [
+      { x: 64, y: 206, width: 872, height: 691 },
+      { x: 64, y: 1650, width: 872, height: 691 },
+    ]),
+    "#1b5e58",
+    "#f4efe6",
+    "#d4a464",
+    "2-cut",
+    movieCanvas,
+  ),
+];
+
+export const doomsdayBundleFrames = [
+  makeMovieFrame(
+    "doomsday-relic-lines",
+    "Hall of Doom",
+    pxSlots({ width: 1000, height: 2110 }, [
+      { x: 63, y: 142, width: 874, height: 721 },
+      { x: 63, y: 925, width: 874, height: 721 },
+    ]),
+    "#785226",
+    "#f4efe6",
+    "#c99e56",
+    "2-cut",
+    { width: 1000, height: 2110 },
+  ),
+  makeMovieFrame(
+    "doomsday-silhouette-mist",
+    "Assemble",
+    pxSlots({ width: 1000, height: 2815 }, [
+      { x: 56, y: 112, width: 888, height: 704 },
+      { x: 56, y: 866, width: 888, height: 704 },
+    ]),
+    "#5c9c82",
+    "#f4efe6",
+    "#cbb378",
+    "2-cut",
+    { width: 1000, height: 2815 },
+  ),
+  makeMovieFrame(
+    "doomsday-archive-35",
+    "Doom 35mm",
+    pxSlots({ width: 1000, height: 3000 }, [
+      { x: 96, y: 108, width: 808, height: 594 },
+      { x: 96, y: 751, width: 808, height: 594 },
+      { x: 96, y: 1394, width: 808, height: 594 },
+      { x: 96, y: 2037, width: 808, height: 594 },
+    ]),
+    "#256649",
+    "#f4efe6",
+    "#58b07b",
+    "4-cut",
+    { width: 1000, height: 3000 },
+  ),
+];
+
+export const boothFrames = [...frames, ...specialFrames, ...f1Editions, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...duneBundleFrames, ...doomsdayBundleFrames, ...eventFrames];
 
 // Picker groups, in the order of the /frames/ page.
 export const frameCollections = [
@@ -498,6 +589,8 @@ export const frameCollections = [
   { value: "PoseStrip Special Editions", short: "Special", items: specialFrames },
   { value: "Music", short: "Music", items: musicFrames },
   { value: "Movies", short: "Movies", items: movieFrames },
+  { value: "Dune: Part Three", short: "Dune: Part Three", items: duneBundleFrames },
+  { value: "Avengers: Doomsday", short: "Avengers: Doomsday", items: doomsdayBundleFrames },
   { value: "F1 Editions", short: "F1", items: f1Editions },
   { value: "Cat Editions", short: "Cats", items: catOverlayFrames },
   { value: "Christmas & New Year", short: "Christmas & New Year", items: eventFrames },

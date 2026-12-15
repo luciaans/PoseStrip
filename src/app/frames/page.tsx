@@ -1,6 +1,7 @@
 import { FrameGrid } from "@/components/frame-grid";
+import { FramesJumpNav } from "@/components/frames-jump-nav";
 import { pageMetadata } from "@/lib/seo";
-import { catOverlayFrames, eventFrames, f1Editions, frames, movieFrames, musicFrames, specialFrames } from "@/core/frames";
+import { catOverlayFrames, doomsdayBundleFrames, duneBundleFrames, eventFrames, f1Editions, frames, movieFrames, musicFrames, specialFrames } from "@/core/frames";
 
 export const metadata = pageMetadata("/frames/", "Photo booth frames", "Browse free photo booth frames for PoseStrip, including classic strips, Polaroids, F1, cats, and seasonal designs.");
 
@@ -11,6 +12,8 @@ const jumps = [
   { href: "#special-editions", label: "Special" },
   { href: "#music-frames", label: "Music" },
   { href: "#movie-frames", label: "Movies" },
+  { href: "#dune-bundle", label: "Dune: Part Three" },
+  { href: "#doomsday-bundle", label: "Avengers: Doomsday" },
   { href: "#f1-dev-editions", label: "F1" },
   { href: "#cat-dev-editions", label: "Cats" },
   { href: "#event-frames", label: "Christmas & New Year" },
@@ -21,9 +24,7 @@ export default function FramesPage() {
     <p className="eyebrow">Collection</p>
     <h1>Photo booth frames</h1>
     <p className="intro">Choose a frame to open it in the booth.</p>
-    <nav className="frames-jump" aria-label="Frame collections">
-      {jumps.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
-    </nav>
+    <FramesJumpNav jumps={jumps} />
     <section className="frames-group" aria-labelledby="originals">
       <div className="frames-group-head">
         <div>
@@ -55,10 +56,28 @@ export default function FramesPage() {
       <div className="frames-group-head">
         <div>
           <h2 id="movie-frames">Movies</h2>
-          <p>Cinema-inspired strips for big-screen releases.</p>
+          <p>Strips inspired by your favorite films.</p>
         </div>
       </div>
       <FrameGrid items={movieFrames} showLayout={false} />
+    </section>
+    <section className="frames-group" aria-labelledby="dune-bundle">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="dune-bundle">Dune: Part Three</h2>
+          <p>Limited edition bundle available for a short time.</p>
+        </div>
+      </div>
+      <FrameGrid items={duneBundleFrames} showLayout={false} />
+    </section>
+    <section className="frames-group" aria-labelledby="doomsday-bundle">
+      <div className="frames-group-head">
+        <div>
+          <h2 id="doomsday-bundle">Avengers: Doomsday</h2>
+          <p>Limited edition bundle available for a short time.</p>
+        </div>
+      </div>
+      <FrameGrid items={doomsdayBundleFrames} showLayout={false} />
     </section>
     <section className="frames-group" aria-labelledby="f1-dev-editions">
       <div className="frames-group-head">
