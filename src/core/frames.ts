@@ -450,6 +450,7 @@ function makeMovieFrame(
   accent: string,
   layout: Frame["layout"] = "3-cut",
   canvas: { width: number; height: number } = movieCanvas,
+  version = 1,
 ) {
   return frameSchema.parse({
     schemaVersion: 1,
@@ -462,7 +463,7 @@ function makeMovieFrame(
     ink,
     accent,
     treatment: "plain",
-    overlay: { src: `/frames/movies/${id}-v1.png`, preview: `/frames/movies/webp/${id}-v1.webp` },
+    overlay: { src: `/frames/movies/${id}-v${version}.png`, preview: `/frames/movies/webp/${id}-v${version}.webp` },
   });
 }
 
@@ -541,19 +542,20 @@ export const doomsdayBundleFrames = [
   makeMovieFrame(
     "doomsday-relic-lines",
     "Hall of Doom",
-    pxSlots({ width: 1000, height: 2110 }, [
-      { x: 63, y: 142, width: 874, height: 721 },
-      { x: 63, y: 925, width: 874, height: 721 },
+    pxSlots({ width: 1000, height: 2210 }, [
+      { x: 66, y: 80, width: 868, height: 700 },
+      { x: 66, y: 866, width: 868, height: 734 },
     ]),
     "#785226",
     "#f4efe6",
     "#c99e56",
     "2-cut",
-    { width: 1000, height: 2110 },
+    { width: 1000, height: 2210 },
+    2,
   ),
   makeMovieFrame(
     "doomsday-silhouette-mist",
-    "Assemble",
+    "Shadowfall",
     pxSlots({ width: 1000, height: 2815 }, [
       { x: 56, y: 112, width: 888, height: 704 },
       { x: 56, y: 866, width: 888, height: 704 },
@@ -563,10 +565,11 @@ export const doomsdayBundleFrames = [
     "#cbb378",
     "2-cut",
     { width: 1000, height: 2815 },
+    2,
   ),
   makeMovieFrame(
     "doomsday-archive-35",
-    "Doom 35mm",
+    "The Iron Throne",
     pxSlots({ width: 1000, height: 3000 }, [
       { x: 96, y: 108, width: 808, height: 594 },
       { x: 96, y: 751, width: 808, height: 594 },
@@ -578,6 +581,7 @@ export const doomsdayBundleFrames = [
     "#58b07b",
     "4-cut",
     { width: 1000, height: 3000 },
+    2,
   ),
 ];
 
