@@ -1,7 +1,7 @@
 import { FrameGrid } from "@/components/frame-grid";
 import { FramesJumpNav } from "@/components/frames-jump-nav";
 import { pageMetadata } from "@/lib/seo";
-import { catOverlayFrames, doomsdayBundleFrames, duneBundleFrames, eventFrames, f1Editions, frames, movieFrames, musicFrames, specialFrames } from "@/core/frames";
+import { catOverlayFrames, doomsdayBundleFrames, duneBundleFrames, eventFrames, f1Editions, frames, musicFrames, specialFrames } from "@/core/frames";
 
 export const metadata = pageMetadata("/frames/", "Photo booth frames", "Browse free photo booth frames for PoseStrip, including classic strips, Polaroids, F1, cats, and seasonal designs.");
 
@@ -11,7 +11,6 @@ const jumps = [
   { href: "#originals", label: "Originals" },
   { href: "#special-editions", label: "Special" },
   { href: "#music-frames", label: "Music" },
-  { href: "#movie-frames", label: "Movies" },
   { href: "#dune-bundle", label: "Dune: Part Three" },
   { href: "#doomsday-bundle", label: "Avengers: Doomsday" },
   { href: "#f1-dev-editions", label: "F1" },
@@ -51,15 +50,6 @@ export default function FramesPage() {
         </div>
       </div>
       <FrameGrid items={musicFrames} showLayout={false} />
-    </section>
-    <section className="frames-group" aria-labelledby="movie-frames">
-      <div className="frames-group-head">
-        <div>
-          <h2 id="movie-frames">Movies</h2>
-          <p>Strips inspired by your favorite films.</p>
-        </div>
-      </div>
-      <FrameGrid items={movieFrames} showLayout={false} />
     </section>
     <section className="frames-group" aria-labelledby="dune-bundle">
       <div className="frames-group-head">

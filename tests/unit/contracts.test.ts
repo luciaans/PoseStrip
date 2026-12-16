@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { campaigns, campaignBySlug, campaignSchema, eventBoothEnabled } from "../../src/core/campaigns";
-import { boothFrames, catOverlayFrames, eventFrames, f1Editions, frameCollections, framePhotoCount, frames, frameSchema, movieFrames, musicFrames, slotPhotoIndex, specialFrames } from "../../src/core/frames";
+import { boothFrames, catOverlayFrames, doomsdayBundleFrames, duneBundleFrames, eventFrames, f1Editions, frameCollections, framePhotoCount, frames, frameSchema, musicFrames, slotPhotoIndex, specialFrames } from "../../src/core/frames";
 import { defaultEdit, photoPlacement, readImageHeader } from "../../src/core/photo";
 import { telemetrySchema } from "../../supabase/functions/_shared/telemetry";
 
@@ -90,8 +90,11 @@ describe("frame and campaign contracts", () => {
     ]) {
       expect(f1Editions.some((frame) => frame.id === id)).toBe(true);
     }
-    for (const id of ["dune", "doctor-doom-dark"]) {
-      expect(movieFrames.some((frame) => frame.id === id)).toBe(true);
+    for (const id of ["dune-part-three-sundown", "dune-part-three-mirage", "dune-part-three-throne", "dune-arrakis"]) {
+      expect(duneBundleFrames.some((frame) => frame.id === id)).toBe(true);
+    }
+    for (const id of ["doomsday-archive-35", "doomsday-relic-lines", "doomsday-silhouette-mist", "doctor-doom-emerald"]) {
+      expect(doomsdayBundleFrames.some((frame) => frame.id === id)).toBe(true);
     }
   });
 });

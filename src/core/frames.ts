@@ -39,7 +39,7 @@ export const frameSchema = z.object({
   }).strict().optional(),
 }).strict().superRefine(({ canvas, slots, layout }, ctx) => {
   const counts = { "4-cut": 4, "3-cut": 3, "2-cut": 2, "2×2": 4, Polaroid: 1 };
-  if (canvas.width * canvas.height > 4_320_000) ctx.addIssue({ code: "custom", message: "Canvas exceeds the pixel budget" });
+  if (canvas.width * canvas.height > 4_800_000) ctx.addIssue({ code: "custom", message: "Canvas exceeds the pixel budget" });
   const hasPhotoMap = slots.some((slot) => slot.photo !== undefined);
   if (hasPhotoMap) {
     const indices = slots.map((slot) => slot.photo);
@@ -86,18 +86,6 @@ function pxSlots(
 }
 
 export const frameTreatmentSymbols = { plain: "—", stars: "✦", dots: "●", checker: "▪" } satisfies Record<Frame["treatment"], string>;
-
-const layouts = {
-  "4-cut": { canvas: { width: 1000, height: 3000 }, slots: [.045, .274, .503, .732].map((y) => ({ x: .075, y, w: .85, h: .21 })) },
-  "3-cut": { canvas: { width: 1000, height: 2500 }, slots: [.055, .349, .643].map((y) => ({ x: .075, y, w: .85, h: .267 })) },
-  "2-cut": { canvas: { width: 1000, height: 2500 }, slots: [.08, .54].map((y) => ({ x: .075, y, w: .85, h: .34 })) },
-  "2×2": { canvas: { width: 1600, height: 1600 }, slots: [.06, .486].flatMap((y) => [.06, .51].map((x) => ({ x, y, w: .43, h: .4 }))) },
-  Polaroid: { canvas: { width: 1400, height: 1650 }, slots: [{ x: .065, y: .055, w: .87, h: .81 }] },
-} satisfies Record<Frame["layout"], { canvas: Frame["canvas"]; slots: Slot[] }>;
-
-function makeFrame(id: string, name: string, layout: Frame["layout"], paper: string, ink: string, accent: string, treatment: Frame["treatment"]) {
-  return frameSchema.parse({ schemaVersion: 1, id, name, layout, ...layouts[layout], paper, ink, accent, treatment });
-}
 
 const f1Canvas = { width: 1000, height: 2500 };
 const f1RedBullSlots = pxSlots(f1Canvas, [
@@ -202,6 +190,48 @@ function makeOriginalOverlay(
 
 export const specialFrames = [
   makeOriginalOverlay(
+    "studio-moonrise",
+    "Moonrise",
+    "4-cut",
+    { width: 1200, height: 3600 },
+    pxSlots({ width: 1200, height: 3600 }, [210, 1008, 1806, 2604].map((y) => ({ x: 80, y, width: 1040, height: 752 }))),
+    "#cfc0e2",
+    "#261c33",
+    "#9f82cc",
+    "stars",
+  ),
+  makeOriginalOverlay(
+    "studio-cinema-pass",
+    "Cinema Pass",
+    "4-cut",
+    { width: 1200, height: 3600 },
+    pxSlots({ width: 1200, height: 3600 }, [298, 1036, 1774, 2512].map((y) => ({ x: 72, y, width: 1056, height: 700 }))),
+    "#a4c2d1",
+    "#162633",
+    "#5489a6",
+  ),
+  makeOriginalOverlay(
+    "studio-cherry-picnic",
+    "Cherry Picnic",
+    "3-cut",
+    { width: 1200, height: 3000 },
+    pxSlots({ width: 1200, height: 3000 }, [310, 1160, 2010].map((y) => ({ x: 98, y, width: 1004, height: 786 }))),
+    "#e38982",
+    "#4f171a",
+    "#c93b42",
+    "dots",
+  ),
+  makeOriginalOverlay(
+    "studio-deep-groove",
+    "Deep Groove",
+    "3-cut",
+    { width: 1200, height: 3000 },
+    pxSlots({ width: 1200, height: 3000 }, [126, 940, 1754].map((y) => ({ x: 70, y, width: 1060, height: 780 }))),
+    "#1a4e58",
+    "#f4efe6",
+    "#6ec1cc",
+  ),
+  makeOriginalOverlay(
     "the-good-times",
     "The Good Times",
     "3-cut",
@@ -278,15 +308,29 @@ export const specialFrames = [
   ),
 ];
 
+const original4CutCanvas = { width: 1200, height: 3600 };
+const original4CutSlots = pxSlots(original4CutCanvas, [102, 930, 1758, 2586].map((y) => ({ x: 78, y, width: 1044, height: 786 })));
+const original3CutCanvas = { width: 1200, height: 3000 };
+const original3CutSlots = pxSlots(original3CutCanvas, [102, 1000, 1898].map((y) => ({ x: 78, y, width: 1044, height: 850 })));
+const original2x2Canvas = { width: 2000, height: 2000 };
+const original2x2Slots = pxSlots(original2x2Canvas, [
+  { x: 86, y: 88, width: 894, height: 826 },
+  { x: 1020, y: 88, width: 894, height: 826 },
+  { x: 86, y: 954, width: 894, height: 826 },
+  { x: 1020, y: 954, width: 894, height: 826 },
+]);
+const originalPolaroidCanvas = { width: 2000, height: 2360 };
+const originalPolaroidSlots = pxSlots(originalPolaroidCanvas, [{ x: 106, y: 106, width: 1788, height: 1922 }]);
+
 export const frames = [
-  makeFrame("after-hours", "After Hours", "4-cut", "#242027", "#fff3e3", "#ff784a", "stars"),
-  makeFrame("paper-trail", "Paper Trail", "4-cut", "#fff4e3", "#31251e", "#d85037", "plain"),
-  makeFrame("cherry-pop", "Cherry Pop", "3-cut", "#f4aab6", "#581d32", "#9b2744", "stars"),
-  makeFrame("blue-note", "Blue Note", "3-cut", "#3563a2", "#ffffff", "#a9d4ef", "dots"),
-  makeFrame("sunday-grid", "Sunday Grid", "2×2", "#f4dc88", "#3a2822", "#9a502d", "checker"),
-  makeFrame("match-point", "Match Point", "2×2", "#cbdca5", "#233723", "#517455", "dots"),
-  makeFrame("instant-classic", "Instant Classic", "Polaroid", "#fbf0df", "#372624", "#c54732", "plain"),
-  makeFrame("night-market", "Night Market", "Polaroid", "#7d3040", "#fff5df", "#f4ae82", "checker"),
+  makeOriginalOverlay("after-hours", "Midnight Strip", "4-cut", original4CutCanvas, original4CutSlots, "#211f2a", "#fff3e3", "#ff784a", "stars"),
+  makeOriginalOverlay("paper-trail", "Vanilla Strip", "4-cut", original4CutCanvas, original4CutSlots, "#f5e9d2", "#31251e", "#d85037", "plain"),
+  makeOriginalOverlay("cherry-pop", "Blush Strip", "3-cut", original3CutCanvas, original3CutSlots, "#fbc0cd", "#581d32", "#9b2744", "stars"),
+  makeOriginalOverlay("blue-note", "Cobalt Strip", "3-cut", original3CutCanvas, original3CutSlots, "#3355a9", "#ffffff", "#a9d4ef", "dots"),
+  makeOriginalOverlay("sunday-grid", "Butter Grid", "2×2", original2x2Canvas, original2x2Slots, "#fbd680", "#3a2822", "#9a502d", "checker"),
+  makeOriginalOverlay("match-point", "Pistachio Grid", "2×2", original2x2Canvas, original2x2Slots, "#c3dbaa", "#233723", "#517455", "dots"),
+  makeOriginalOverlay("instant-classic", "Ivory Instant", "Polaroid", originalPolaroidCanvas, originalPolaroidSlots, "#f8f6ef", "#372624", "#c54732", "plain"),
+  makeOriginalOverlay("night-market", "Burgundy Instant", "Polaroid", originalPolaroidCanvas, originalPolaroidSlots, "#6e1e33", "#fff5df", "#f4ae82", "checker"),
 ];
 
 const eventCanvas = { width: 1080, height: 2700 };
@@ -467,33 +511,6 @@ function makeMovieFrame(
   });
 }
 
-export const movieFrames = [
-  makeMovieFrame(
-    "dune",
-    "Dune",
-    pxSlots(movieCanvas, [
-      { x: 76, y: 140, width: 848, height: 622 },
-      { x: 76, y: 827, width: 848, height: 622 },
-      { x: 76, y: 1514, width: 848, height: 622 },
-    ]),
-    "#9c5326",
-    "#f4efe6",
-    "#d4a464",
-  ),
-  makeMovieFrame(
-    "doctor-doom-dark",
-    "Dr. Doom",
-    pxSlots(movieCanvas, [
-      { x: 74, y: 132, width: 852, height: 633 },
-      { x: 74, y: 821, width: 852, height: 633 },
-      { x: 74, y: 1510, width: 852, height: 633 },
-    ]),
-    "#2e5c34",
-    "#f4efe6",
-    "#4d8b55",
-  ),
-];
-
 export const duneBundleFrames = [
   makeMovieFrame(
     "dune-part-three-sundown",
@@ -525,7 +542,7 @@ export const duneBundleFrames = [
   ),
   makeMovieFrame(
     "dune-part-three-throne",
-    "Throne",
+    "Paul & Alia",
     pxSlots(movieCanvas, [
       { x: 64, y: 206, width: 872, height: 691 },
       { x: 64, y: 1650, width: 872, height: 691 },
@@ -536,9 +553,37 @@ export const duneBundleFrames = [
     "2-cut",
     movieCanvas,
   ),
+  makeMovieFrame(
+    "dune-arrakis",
+    "Arrakis",
+    pxSlots(movieCanvas, [
+      { x: 52, y: 205, width: 896, height: 606 },
+      { x: 52, y: 837, width: 896, height: 606 },
+      { x: 52, y: 1469, width: 896, height: 606 },
+    ]),
+    "#946a45",
+    "#f4efe6",
+    "#d4a464",
+  ),
 ];
 
 export const doomsdayBundleFrames = [
+  makeMovieFrame(
+    "doomsday-archive-35",
+    "The Iron Throne",
+    pxSlots({ width: 1000, height: 3000 }, [
+      { x: 96, y: 108, width: 808, height: 594 },
+      { x: 96, y: 751, width: 808, height: 594 },
+      { x: 96, y: 1394, width: 808, height: 594 },
+      { x: 96, y: 2037, width: 808, height: 594 },
+    ]),
+    "#256649",
+    "#f4efe6",
+    "#58b07b",
+    "4-cut",
+    { width: 1000, height: 3000 },
+    2,
+  ),
   makeMovieFrame(
     "doomsday-relic-lines",
     "Hall of Doom",
@@ -568,31 +613,26 @@ export const doomsdayBundleFrames = [
     2,
   ),
   makeMovieFrame(
-    "doomsday-archive-35",
-    "The Iron Throne",
-    pxSlots({ width: 1000, height: 3000 }, [
-      { x: 96, y: 108, width: 808, height: 594 },
-      { x: 96, y: 751, width: 808, height: 594 },
-      { x: 96, y: 1394, width: 808, height: 594 },
-      { x: 96, y: 2037, width: 808, height: 594 },
+    "doctor-doom-emerald",
+    "Dr. Doom Comic",
+    pxSlots(movieCanvas, [
+      { x: 74, y: 132, width: 852, height: 633 },
+      { x: 74, y: 821, width: 852, height: 633 },
+      { x: 74, y: 1510, width: 852, height: 633 },
     ]),
-    "#256649",
+    "#135030",
     "#f4efe6",
-    "#58b07b",
-    "4-cut",
-    { width: 1000, height: 3000 },
-    2,
+    "#4d8b55",
   ),
 ];
 
-export const boothFrames = [...frames, ...specialFrames, ...f1Editions, ...catOverlayFrames, ...musicFrames, ...movieFrames, ...duneBundleFrames, ...doomsdayBundleFrames, ...eventFrames];
+export const boothFrames = [...frames, ...specialFrames, ...f1Editions, ...catOverlayFrames, ...musicFrames, ...duneBundleFrames, ...doomsdayBundleFrames, ...eventFrames];
 
 // Picker groups, in the order of the /frames/ page.
 export const frameCollections = [
   { value: "PoseStrip Originals", short: "Originals", items: frames },
   { value: "PoseStrip Special Editions", short: "Special", items: specialFrames },
   { value: "Music", short: "Music", items: musicFrames },
-  { value: "Movies", short: "Movies", items: movieFrames },
   { value: "Dune: Part Three", short: "Dune: Part Three", items: duneBundleFrames },
   { value: "Avengers: Doomsday", short: "Avengers: Doomsday", items: doomsdayBundleFrames },
   { value: "F1 Editions", short: "F1", items: f1Editions },
